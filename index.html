@@ -4,7 +4,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: one narrow working column (max 880px). Step rail on top, the current step's choices, a sticky action bar at the bottom. */
+/* Layout: one working column (max 920px). Step rail on top, the current step, a sticky action bar at the bottom.
+   Steps with a drawing use two columns on desktop (drawing | fields) and stack on phones (drawing first). */
 :root {
   --bg: #f3f4f1;
   --surface: #ffffff;
@@ -15,6 +16,8 @@
   --accent-soft: #e3eef6;
   --pan: #dfe3e0;
   --pan-edge: #47525a;
+  --drain: #2c3a42;
+  --curb: #b9c2bd;
   --warn: #9a5b00;
   --warn-soft: #fbf1df;
   --bad: #a3271b;
@@ -25,13 +28,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-    --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc;
+    --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --curb: #46534f;
     --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-  --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc;
+  --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --curb: #46534f;
   --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -40,30 +43,33 @@ body {
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 20px 0;
 }
-.wrap { max-width: 880px; margin: 0 auto; }
-h1, h2 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; margin: 0; letter-spacing: 0.01em; }
+.wrap { max-width: 920px; margin: 0 auto; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; margin: 0; letter-spacing: 0.01em; }
 h1 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
 h2 { font-size: clamp(1.6rem, 4vw, 2.1rem); line-height: 1.15; }
+h3 { font-size: 1.15rem; }
 p { margin: 0; }
-.lede { color: var(--ink-2); max-width: 62ch; }
+.lede { color: var(--ink-2); max-width: 62ch; margin-top: 6px; }
 .topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .version { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
 
 /* Step rail */
-.rail { list-style: none; padding: 0; margin: 14px 0 22px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.rail { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .rail li { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
 .rail li::before { content: ""; height: 4px; border-radius: 2px; background: var(--line); }
 .rail li.done::before { background: var(--accent); opacity: 0.45; }
 .rail li.current::before { background: var(--accent); }
 .rail li.current { color: var(--ink); font-weight: 600; }
-.rail li.later { opacity: 0.6; }
 .rail span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stepcount { font-size: 12.5px; color: var(--ink-2); margin-bottom: 16px; display: none; }
+@media (max-width: 560px) { .rail span { display: none; } .stepcount { display: block; } .rail { margin-bottom: 8px; } }
+@media (min-width: 561px) { .rail { margin-bottom: 22px; } }
 
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: clamp(18px, 4vw, 32px); display: flex; flex-direction: column; gap: 20px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: clamp(18px, 4vw, 32px); display: flex; flex-direction: column; gap: 22px; }
 
 /* Choice cards */
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-.choice { position: relative; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 16px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; min-height: 44px; }
+.choice { position: relative; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 16px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 .choice:hover:not(:disabled) { border-color: var(--accent); }
 .choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .choice:disabled { cursor: not-allowed; opacity: 0.6; }
@@ -73,66 +79,88 @@ p { margin: 0; }
 .badge { position: absolute; top: 10px; right: 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--bg); color: var(--ink-2); border: 1px solid var(--line); }
 .note { font-size: 13.5px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 14px; }
 
-/* Size step */
-.size-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-@media (max-width: 720px) { .size-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Segmented options (smaller choices inside a step) */
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg button { min-height: 44px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 500 14px var(--font-body); cursor: pointer; text-align: left; }
+.seg button:hover { border-color: var(--accent); }
+.seg button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.seg.lengths button { font-family: var(--font-mono); min-width: 64px; text-align: center; }
+.seg button small { display: block; font-weight: 400; color: var(--ink-2); font-size: 12px; }
+.seg button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Drawing + fields layout */
+.work { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 760px) { .work { grid-template-columns: minmax(0, 1fr); } }
 .stage { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+@media (min-width: 761px) { .stage.sticky { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); } }
 .stage svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
-.handle { cursor: grab; }
-.handle:active { cursor: grabbing; }
-.handle:focus { outline: none; }
-.handle:focus-visible .knob { stroke-width: 4; }
+.drag { cursor: grab; }
+.drag:active { cursor: grabbing; }
+.drag:focus { outline: none; }
+.drag:focus-visible .knob { stroke-width: 4; }
 .hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
-.fields { display: flex; flex-direction: column; gap: 16px; }
+.fields { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.group { display: flex; flex-direction: column; gap: 8px; }
+.group > .label { font-weight: 600; font-size: 14px; }
+.group > .label .sub, .field .sub { font-weight: 400; color: var(--ink-2); font-size: 12.5px; }
 .field label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
-.field .sub { font-weight: 400; color: var(--ink-2); font-size: 12.5px; }
 .inputrow { display: flex; gap: 6px; align-items: stretch; }
 .inputrow input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 17px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
-.inputrow input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.inputrow input:focus, textarea:focus, input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
 .inputrow input[aria-invalid="true"] { border-color: var(--bad); }
-.step-btn { width: 44px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 20px; cursor: pointer; }
+.step-btn { width: 44px; flex: none; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 20px; cursor: pointer; }
 .step-btn:hover { border-color: var(--accent); }
 .echo { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); margin-top: 4px; min-height: 1.4em; }
-.echo.err { color: var(--bad); }
+.echo.err { color: var(--bad); font-family: var(--font-body); }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; min-height: 44px; }
-.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .readout { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 2px; }
 .readout .big { font-family: var(--font-mono); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .readout .small { font-size: 13px; color: var(--ink-2); }
 .alert { padding: 12px 14px; border-radius: 8px; font-size: 14px; background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); }
 .alert strong { color: var(--warn); }
+.alerts { display: flex; flex-direction: column; gap: 8px; }
+select { min-height: 44px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 15px var(--font-body); width: 100%; }
+input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 15px var(--font-body); }
+textarea { min-height: 88px; resize: vertical; }
 
-details.rules { font-size: 13px; color: var(--ink-2); }
+details.rules { font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 10px; }
 details.rules summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
-details.rules ul { margin: 6px 0 0; padding-left: 18px; }
+details.rules ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
 details.rules code { font-family: var(--font-mono); }
 
-/* Placeholder step */
-.placeholder { display: flex; flex-direction: column; gap: 12px; }
-.summary { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14.5px; }
+/* Review */
+.summary { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; font-size: 14.5px; margin: 0; }
 .summary dt { color: var(--ink-2); }
 .summary dd { margin: 0; font-weight: 600; }
+.summary dd span { display: block; font-weight: 400; color: var(--ink-2); font-size: 13px; }
+.edit { background: none; border: 0; padding: 0; color: var(--accent); font: 500 13px var(--font-body); text-decoration: underline; cursor: pointer; }
+.specs { width: 100%; border-collapse: collapse; font-size: 13px; }
+.specs td { border-top: 1px solid var(--line); padding: 6px 8px 6px 0; vertical-align: top; }
+.specs td:first-child { font-family: var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
 
 /* Action bar */
-.actions { position: sticky; bottom: 0; margin: 20px calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 0; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line); }
-.actions .inner { max-width: 880px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+.actions { position: sticky; bottom: 0; margin: 20px calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 0; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line); z-index: 5; }
+.actions .inner { max-width: 920px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
 .chosen { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.btn { min-height: 46px; padding: 0 20px; border-radius: 8px; font: 600 15px var(--font-body); cursor: pointer; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn { min-height: 46px; padding: 0 20px; border-radius: 8px; font: 600 15px var(--font-body); cursor: pointer; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); white-space: nowrap; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.btn:focus-visible, .choice:focus-visible, .step-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.linkish { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
-@media (max-width: 480px) { .btn { padding: 0 14px; } .rail { font-size: 11px; } }
-@media (prefers-reduced-motion: no-preference) { .pan-group { transition: transform 0.18s ease; } }
+.btn:focus-visible, .choice:focus-visible, .step-btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+@media (max-width: 480px) { .btn { padding: 0 14px; } .chosen { display: none; } .actions .inner { justify-content: space-between; } }
 </style>
 
 <div class="wrap">
   <div class="topbar">
     <h1>KBRS ShowerSlope · Custom pan</h1>
-    <span class="version">Prototype v0.1 <button class="linkish" id="reset" type="button">Start over</button></span>
+    <span class="version">Prototype v0.2 <button class="linkish" id="reset" type="button">Start over</button></span>
   </div>
   <ol class="rail" id="rail" aria-label="Steps"></ol>
-  <main id="step" class="panel" aria-live="polite"></main>
+  <p class="stepcount" id="stepcount"></p>
+  <main id="step" class="panel"></main>
 </div>
 <div class="actions">
   <div class="inner">
@@ -146,85 +174,307 @@ details.rules code { font-family: var(--font-mono); }
 (function () {
   "use strict";
 
-  /* ---------- Rules (placeholders until KBRS confirms) ---------- */
+  /* =====================================================================
+     RULES — every product number lives here.
+     PLACEHOLDER = still needs a KBRS number. Inches unless noted.
+     ===================================================================== */
   var RULES = {
-    precision: 32,          // smallest fraction customers can enter: 1/32"
-    dragSnap: 4,            // drag snaps to 1/4"; type for finer sizes
-    stepButton: 8,          // the − / + buttons move 1/8" (shop tolerance)
-    minSide: 24,            // PLACEHOLDER
-    maxSide: 144,           // PLACEHOLDER
-    maxArea: 14000          // sq in self-serve limit, from the earlier configurator
+    precision: 32,            // smallest fraction customers can enter (1/32")
+    dragSnap: 4,              // dragging snaps to 1/4"
+    stepButton: 8,            // − / + buttons move 1/8" (shop tolerance)
+    slope: "2% to the drain", // from the earlier configurator
+    flatSpot: 1,              // default flat perimeter inside the cut line (Pan Designer)
+    size: {
+      minSide: 24,            // PLACEHOLDER
+      maxSide: 144,           // PLACEHOLDER
+      maxArea: 14000          // self-serve limit in sq in (earlier configurator)
+    },
+    point: {
+      grates: [
+        { id: "round", name: "Round grate" },
+        { id: "square", name: "Square grate" }
+      ],
+      outerDia: 6.75,         // outside of drain (Pan Designer)
+      minEdgeToWall: 2        // PLACEHOLDER: drain edge to wall, past the flat spot
+    },
+    linear: {
+      types: [
+        { id: "flanged", name: "Flanged linear", desc: "Standard linear drain with a drain body" },
+        { id: "keyhole", name: "Keyhole linear", desc: "Slot-style linear drain" }
+      ],
+      lengths: [24, 32, 36, 42, 48, 54, 60],   // earlier configurator
+      minLength: 12,          // PLACEHOLDER for "other" lengths
+      width: 2.5,             // PLACEHOLDER: drawn width of the drain on the plan
+      endGap: 1,              // PLACEHOLDER: clearance from drain end to a side wall (flat spot)
+      minFromWall: 2,         // PLACEHOLDER: wall to drain centerline
+      defaultFromWall: 3      // PLACEHOLDER
+    },
+    curb: {
+      types: [
+        { id: "standard", name: "Standard curb" },
+        { id: "hard", name: "Hard curb" }
+      ],                      // names from the earlier configurator; details to confirm
+      drawWidth: 4            // PLACEHOLDER: curb width shown on the plan
+    }
   };
 
   var STEPS = [
     { id: "drain", label: "Drain type" },
     { id: "shape", label: "Shape" },
     { id: "size", label: "Size" },
-    { id: "location", label: "Drain location", later: true },
-    { id: "review", label: "Review", later: true }
+    { id: "location", label: "Drain details" },
+    { id: "curb", label: "Curb" },
+    { id: "review", label: "Review" }
   ];
 
   var DRAINS = [
-    { id: "point", name: "ShowerSlope Point Drain", desc: "A single round drain. You place it anywhere the rules allow." },
-    { id: "linear", name: "ShowerSlope Linear Drain", desc: "A long channel drain along one wall or across the floor." }
+    { id: "point", name: "ShowerSlope Point Drain", desc: "A single round or square drain, placed where you need it." },
+    { id: "linear", name: "ShowerSlope Linear Drain", desc: "A long channel drain along one wall." }
   ];
-
   var SHAPES = [
     { id: "rect", name: "Square / Rectangle", desc: "Four square corners. Enter width and depth." },
     { id: "neo", name: "Neo-angle", desc: "An angled corner at the entry.", later: true },
     { id: "custom", name: "Custom shape", desc: "L-shapes, notches and any other outline.", later: true }
   ];
+  var WALLS = [
+    { id: "back", name: "Back wall" },
+    { id: "front", name: "Front / entry" },
+    { id: "left", name: "Left wall" },
+    { id: "right", name: "Right wall" }
+  ];
 
   /* ---------- State ---------- */
-  var KEY = "kbrs-showerslope-v01";
-  var state = { step: 0, drain: null, shape: null, w: 60, d: 36, square: false };
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved) Object.assign(state, saved); } catch (e) {}
+  var KEY = "kbrs-showerslope-v02";
+  function fresh() {
+    return {
+      step: 0, drain: null, shape: null, w: 60, d: 36, square: false,
+      point: { grate: "round", centered: true, x: 30, y: 18 },
+      linear: { type: "flanged", length: 48, other: false, wall: "back", fromWall: RULES.linear.defaultFromWall, centered: true, start: 6 },
+      curb: { on: false, type: "standard", sides: { front: true, back: false, left: false, right: false } },
+      job: "", notes: ""
+    };
+  }
+  var state = fresh();
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved) state = deepMerge(fresh(), saved);
+  } catch (e) {}
+  function deepMerge(a, b) {
+    Object.keys(b).forEach(function (k) {
+      if (b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a[k] && typeof a[k] === "object") deepMerge(a[k], b[k]);
+      else a[k] = b[k];
+    });
+    return a;
+  }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 
   /* ---------- Fractions ---------- */
   function snap(v, den) { return Math.round(v * den) / den; }
   function gcd(a, b) { return b ? gcd(b, a % b) : a; }
-  function fmt(v) {
-    var n = Math.round(v * RULES.precision), whole = Math.floor(n / RULES.precision), rem = n % RULES.precision;
-    if (!rem) return whole + "″";
-    var g = gcd(rem, RULES.precision);
-    return (whole ? whole + " " : "") + (rem / g) + "/" + (RULES.precision / g) + "″";
+  function fmt(v, noMark) {
+    var P = RULES.precision, n = Math.round(v * P), neg = n < 0; n = Math.abs(n);
+    var whole = Math.floor(n / P), rem = n % P, out;
+    if (!rem) out = String(whole);
+    else { var g = gcd(rem, P); out = (whole ? whole + " " : "") + (rem / g) + "/" + (P / g); }
+    return (neg ? "-" : "") + out + (noMark ? "" : "″");
   }
-  // Accepts 59.5 · 59 1/2 · 59-1/2 · 59 1/2" · 1/2
   function parse(text) {
-    var s = String(text).trim().replace(/["″”]|in(ches)?$/gi, "").trim();
+    var s = String(text).trim().replace(/["″”]|in(ches)?$/gi, "").trim(), m;
     if (!s) return null;
-    var m;
     if ((m = s.match(/^(\d+(?:\.\d+)?)$/))) return parseFloat(m[1]);
-    if ((m = s.match(/^(\d+)\s*[- ]\s*(\d+)\s*\/\s*(\d+)$/))) return +m[1] + (+m[2] / +m[3]);
-    if ((m = s.match(/^(\d+)\s*\/\s*(\d+)$/))) return +m[1] / +m[2];
+    if ((m = s.match(/^\.(\d+)$/))) return parseFloat("0." + m[1]);
+    if ((m = s.match(/^(\d+)\s*[- ]\s*(\d+)\s*\/\s*(\d+)$/))) return +m[2] ? +m[1] + (+m[2] / +m[3]) : NaN;
+    if ((m = s.match(/^(\d+)\s*\/\s*(\d+)$/))) return +m[2] ? +m[1] / +m[2] : NaN;
     return NaN;
   }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function byId(list, id) { return list.filter(function (o) { return o.id === id; })[0]; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  /* ---------- Derived geometry ---------- */
+  function pointMin() { return RULES.point.outerDia / 2 + RULES.point.minEdgeToWall; }
+  function pointPos() {
+    return state.point.centered ? { x: state.w / 2, y: state.d / 2 } : { x: state.point.x, y: state.point.y };
+  }
+  function wallLen(wall) { return wall === "back" || wall === "front" ? state.w : state.d; }
+  function crossLen(wall) { return wall === "back" || wall === "front" ? state.d : state.w; }
+  function linMaxLen(wall) { return wallLen(wall) - 2 * RULES.linear.endGap; }
+  function linStart() {
+    var L = state.linear;
+    return L.centered ? (wallLen(L.wall) - L.length) / 2 : L.start;
+  }
+  // Drain rectangle in plan inches: {x, y, w, h}
+  function linRect() {
+    var L = state.linear, s = linStart(), t = RULES.linear.width, c = L.fromWall;
+    if (L.wall === "back") return { x: s, y: c - t / 2, w: L.length, h: t };
+    if (L.wall === "front") return { x: s, y: state.d - c - t / 2, w: L.length, h: t };
+    if (L.wall === "left") return { x: c - t / 2, y: s, w: t, h: L.length };
+    return { x: state.w - c - t / 2, y: s, w: t, h: L.length };
+  }
+  function endName(wall) { return wall === "back" || wall === "front" ? "left wall" : "back wall"; }
+
+  /* ---------- Validation (one place, used by every step) ---------- */
   function sideError(v) {
-    if (v < RULES.minSide) return "Minimum is " + fmt(RULES.minSide) + ".";
-    if (v > RULES.maxSide) return "Maximum is " + fmt(RULES.maxSide) + ".";
+    if (!(v > 0)) return "Enter a size.";
+    if (v < RULES.size.minSide) return "Minimum is " + fmt(RULES.size.minSide) + ".";
+    if (v > RULES.size.maxSide) return "Maximum is " + fmt(RULES.size.maxSide) + ".";
     return "";
   }
+  function sizeProblems() {
+    var p = [];
+    if (sideError(state.w) || sideError(state.d)) p.push("Check the width and depth.");
+    if (state.w * state.d > RULES.size.maxArea) p.push("<strong>Too large to order online.</strong> This pan is " + Math.round(state.w * state.d).toLocaleString() + " sq in; online orders go up to " + RULES.size.maxArea.toLocaleString() + " sq in. Contact KBRS for a quote on this size.");
+    return p;
+  }
+  function pointProblems() {
+    var p = [], pos = pointPos(), m = pointMin();
+    if (pos.x < m - 1e-9 || state.w - pos.x < m - 1e-9 || pos.y < m - 1e-9 || state.d - pos.y < m - 1e-9)
+      p.push("<strong>Drain too close to a wall.</strong> The drain center must be at least " + fmt(m) + " from every wall.");
+    return p;
+  }
+  function linearProblems() {
+    var p = [], L = state.linear, max = linMaxLen(L.wall), s = linStart();
+    if (!(L.length > 0)) p.push("Choose a drain length.");
+    else if (L.length > max + 1e-9) p.push("<strong>Drain too long for this wall.</strong> The " + byId(WALLS, L.wall).name.toLowerCase() + " is " + fmt(wallLen(L.wall)) + ", so the longest drain that fits is " + fmt(max) + ".");
+    else if (L.length < RULES.linear.minLength) p.push("Shortest drain is " + fmt(RULES.linear.minLength) + ".");
+    if (L.fromWall < RULES.linear.minFromWall - 1e-9) p.push("The drain centerline must be at least " + fmt(RULES.linear.minFromWall) + " from the wall.");
+    if (L.fromWall > crossLen(L.wall) / 2) p.push("The drain must sit in the half of the pan nearest its wall.");
+    if (!L.centered && L.length <= max + 1e-9 && (s < RULES.linear.endGap - 1e-9 || s + L.length > wallLen(L.wall) - RULES.linear.endGap + 1e-9))
+      p.push("<strong>Drain runs too close to a side wall.</strong> Keep at least " + fmt(RULES.linear.endGap) + " between each end of the drain and the walls.");
+    return p;
+  }
+  function curbProblems() {
+    var c = state.curb;
+    if (!c.on) return [];
+    var any = Object.keys(c.sides).some(function (k) { return c.sides[k]; });
+    return any ? [] : ["Pick at least one side for the curb, or choose No curb."];
+  }
+  function stepProblems(id) {
+    if (id === "drain") return state.drain ? [] : ["Choose a drain."];
+    if (id === "shape") return state.shape === "rect" ? [] : ["Choose a shape."];
+    if (id === "size") return sizeProblems().concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted size."] : []);
+    if (id === "location") return (state.drain === "point" ? pointProblems() : linearProblems()).concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted field."] : []);
+    if (id === "curb") return curbProblems();
+    return [];
+  }
+  function allValid() {
+    return ["drain", "shape", "size", "location", "curb"].every(function (id) {
+      if (id === "size") return !sizeProblems().length;
+      if (id === "location") return !(state.drain === "point" ? pointProblems() : linearProblems()).length;
+      return !stepProblems(id).length;
+    });
+  }
 
-  /* ---------- Rendering ---------- */
-  var $step = document.getElementById("step"), $rail = document.getElementById("rail");
+  /* ---------- Shell ---------- */
+  var $step = document.getElementById("step"), $rail = document.getElementById("rail"), $count = document.getElementById("stepcount");
   var $back = document.getElementById("back"), $next = document.getElementById("next"), $chosen = document.getElementById("chosen");
 
   function renderRail() {
     $rail.innerHTML = STEPS.map(function (s, i) {
-      var cls = i < state.step ? "done" : i === state.step ? "current" : s.later ? "later" : "";
-      return '<li class="' + cls + '"' + (i === state.step ? ' aria-current="step"' : "") + "><span>" + s.label + (s.later ? " (next build)" : "") + "</span></li>";
+      var cls = i < state.step ? "done" : i === state.step ? "current" : "";
+      return '<li class="' + cls + '"' + (i === state.step ? ' aria-current="step"' : "") + "><span>" + s.label + "</span></li>";
     }).join("");
+    $count.textContent = "Step " + (state.step + 1) + " of " + STEPS.length + " · " + STEPS[state.step].label;
   }
 
+  function summaryBits() {
+    var bits = [], drain = byId(DRAINS, state.drain);
+    if (drain) bits.push(drain.name);
+    if (state.step >= 2 && state.shape === "rect") bits.push(fmt(state.w) + " × " + fmt(state.d));
+    if (state.step >= 4 && state.drain === "linear") bits.push(fmt(state.linear.length) + " drain");
+    return bits.join(" · ");
+  }
+
+  function renderActions() {
+    var id = STEPS[state.step].id;
+    $back.disabled = state.step === 0;
+    $next.hidden = id === "review";
+    var nextLabel = { drain: "Next: shape", shape: "Next: size", size: "Next: drain details", location: "Next: curb", curb: "Review" };
+    $next.textContent = nextLabel[id] || "Next";
+    $next.disabled = stepProblems(id).length > 0;
+    $chosen.textContent = summaryBits();
+  }
+
+  function go(i) { state.step = clamp(i, 0, STEPS.length - 1); save(); render(); window.scrollTo(0, 0); }
+
+  function render() {
+    renderRail();
+    var id = STEPS[state.step].id;
+    // Can't land on a later step if an earlier one isn't finished
+    if (state.step > 0 && !state.drain) return go(0);
+    if (state.step > 1 && state.shape !== "rect") return go(1);
+    ({ drain: renderDrain, shape: renderShape, size: renderSize, location: renderLocation, curb: renderCurb, review: renderReview })[id]();
+    renderActions();
+  }
+
+  /* ---------- Small builders ---------- */
+  function cards(list, current, iconFn, field) {
+    return '<div class="choices" role="radiogroup">' + list.map(function (o) {
+      return '<button type="button" class="choice" role="radio" data-' + field + '="' + o.id + '" aria-checked="' + (current === o.id) + '"' + (o.later ? " disabled" : "") + ">" +
+        (o.later ? '<span class="badge">Later build</span>' : "") + iconFn(o.id) +
+        '<span class="name">' + o.name + '</span><span class="desc">' + o.desc + "</span></button>";
+    }).join("") + "</div>";
+  }
+  function seg(name, options, current, extraClass) {
+    return '<div class="seg ' + (extraClass || "") + '" role="radiogroup" data-seg="' + name + '">' + options.map(function (o) {
+      return '<button type="button" role="radio" data-val="' + o.id + '" aria-checked="' + (String(current) === String(o.id)) + '"' + (o.disabled ? " disabled" : "") + ">" + o.name + (o.desc ? "<small>" + o.desc + "</small>" : "") + "</button>";
+    }).join("") + "</div>";
+  }
+  function bindSeg(name, fn) {
+    var el = $step.querySelector('[data-seg="' + name + '"]');
+    if (!el) return;
+    el.querySelectorAll("button").forEach(function (b) { b.addEventListener("click", function () { fn(b.dataset.val); }); });
+  }
+  function numField(id, label, sub, value) {
+    return '<div class="field"><label for="in-' + id + '">' + label + (sub ? ' <span class="sub">' + sub + "</span>" : "") + "</label>" +
+      '<div class="inputrow"><button type="button" class="step-btn" data-nudge="' + id + '" data-dir="-1" aria-label="' + label + ' minus 1/8 inch">−</button>' +
+      '<input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmt(value, true) + '">' +
+      '<button type="button" class="step-btn" data-nudge="' + id + '" data-dir="1" aria-label="' + label + ' plus 1/8 inch">+</button></div>' +
+      '<div class="echo" id="echo-' + id + '"></div></div>';
+  }
+  // Wires a numeric field. get() returns the current value, set(v) stores it; check(v) returns an error string or "".
+  function bindNum(id, get, set, check) {
+    var input = document.getElementById("in-" + id), echo = document.getElementById("echo-" + id);
+    if (!input) return;
+    function commit(final) {
+      var v = parse(input.value), err;
+      if (v === null) err = "Enter a size.";
+      else if (isNaN(v)) err = "Use a number like 59.5 or 59 1/2.";
+      if (err) { input.setAttribute("aria-invalid", "true"); echo.className = "echo err"; echo.textContent = err; refreshLive(); return; }
+      var sv = snap(v, RULES.precision); err = check ? check(sv) : "";
+      input.setAttribute("aria-invalid", err ? "true" : "false");
+      echo.className = err ? "echo err" : "echo";
+      echo.textContent = err || (sv !== v ? "Rounded to " + fmt(sv) + " (nearest 1/32″)" : "");
+      set(sv);
+      if (final && !err) input.value = fmt(sv, true);
+      refreshLive();
+    }
+    input.addEventListener("input", function () { commit(false); });
+    input.addEventListener("change", function () { commit(true); });
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(true); input.blur(); } });
+    $step.querySelectorAll('[data-nudge="' + id + '"]').forEach(function (b) {
+      b.addEventListener("click", function () {
+        var v = snap(get() + (+b.dataset.dir) / RULES.stepButton, RULES.precision);
+        if (v <= 0) return;
+        input.value = fmt(v, true); commit(true);
+      });
+    });
+  }
+  function setField(id, v) {
+    var el = document.getElementById("in-" + id), echo = document.getElementById("echo-" + id);
+    if (el && document.activeElement !== el) { el.value = fmt(v, true); el.setAttribute("aria-invalid", "false"); if (echo) { echo.className = "echo"; echo.textContent = ""; } }
+  }
+  function alertsHtml(list) { return list.length ? '<div class="alerts">' + list.map(function (m) { return '<div class="alert">' + m + "</div>"; }).join("") + "</div>" : ""; }
+  // Re-draws the plan, alerts and buttons without rebuilding the inputs (keeps focus while typing)
+  var live = null;
+  function refreshLive() { if (live) live(); renderActions(); save(); }
+
+  /* ---------- Icons ---------- */
   function drainIcon(id) {
-    var slot = id === "linear"
-      ? '<rect x="22" y="16" width="56" height="7" rx="3.5" fill="currentColor"/>'
-      : '<circle cx="50" cy="40" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="50" cy="40" r="2.5" fill="currentColor"/>';
     var lines = id === "linear"
-      ? '<path d="M10 64L22 23M90 64L78 23" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>'
-      : '<path d="M10 10L44 35M90 10L56 35M10 70L44 45M90 70L56 45" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>';
-    return '<svg viewBox="0 0 100 80" aria-hidden="true"><rect x="10" y="10" width="80" height="60" rx="2" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"/>' + lines + slot + "</svg>";
+      ? '<path d="M10 70L22 23M90 70L78 23" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/><rect x="22" y="16" width="56" height="7" rx="3.5" fill="currentColor"/>'
+      : '<path d="M10 10L44 35M90 10L56 35M10 70L44 45M90 70L56 45" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/><circle cx="50" cy="40" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="50" cy="40" r="2.5" fill="currentColor"/>';
+    return '<svg viewBox="0 0 100 80" aria-hidden="true"><rect x="10" y="10" width="80" height="60" rx="2" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"/>' + lines + "</svg>";
   }
   function shapeIcon(id) {
     var edge = 'fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"';
@@ -233,16 +483,224 @@ details.rules code { font-family: var(--font-mono); }
     return '<svg viewBox="0 0 100 80" aria-hidden="true"><rect x="10" y="10" width="80" height="60" rx="1" ' + edge + "/></svg>";
   }
 
-  function cards(list, current, iconFn, field) {
-    return '<div class="choices" role="radiogroup">' + list.map(function (o) {
-      return '<button type="button" class="choice" role="radio" data-' + field + '="' + o.id + '" aria-checked="' + (current === o.id) + '"' + (o.later ? " disabled" : "") + ">" +
-        (o.later ? '<span class="badge">Next build</span>' : "") + iconFn(o.id) +
-        '<span class="name">' + o.name + '</span><span class="desc">' + o.desc + "</span></button>";
-    }).join("") + "</div>";
+  /* =====================================================================
+     PLAN DRAWING — one function draws the pan for every step.
+     mode: "size" (edge handles), "drain" (drag the drain), "curb", "review"
+     ===================================================================== */
+  var VB_W = 400, VB_H = 300, view = null, drag = null, k = 1, planMode = null;
+
+  function fitView(pad) {
+    var M = 46 * k + 8;
+    var s = pad * Math.min((VB_W - 2 * M) / state.w, (VB_H - 2 * M) / state.d);
+    return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
+  }
+  function measureK(svg) { k = clamp(VB_W / (svg.clientWidth || VB_W), 0.8, 1.6); }
+
+  function planHtml(id) {
+    return '<div class="stage sticky"><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>';
   }
 
+  function drawPlan(mode, keepView) {
+    var svg = document.getElementById("plan");
+    if (!svg) return;
+    planMode = mode;
+    measureK(svg);
+    if (!keepView || !view) view = fitView(mode === "size" ? 0.8 : 0.95);
+    var s = view.s, x0 = view.x0, y0 = view.y0;
+    function X(x) { return x0 + x * s; }
+    function Y(y) { return y0 + y * s; }
+    var W = state.w * s, D = state.d * s, xr = x0 + W, yb = y0 + D, cx = x0 + W / 2, cy = y0 + D / 2;
+    var out = [];
+    var labelA = 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="middle" letter-spacing="1.2"';
+    var dimA = 'font-family="var(--font-mono)" font-size="' + 12.5 * k + '" font-weight="500" fill="var(--ink)" text-anchor="middle"';
+    var smallDimA = 'font-family="var(--font-mono)" font-size="' + 11 * k + '" fill="var(--accent)" text-anchor="middle"';
+
+    out.push('<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker>' +
+      '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--curb)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--pan-edge)" stroke-width="1" stroke-opacity="0.35"/></pattern></defs>');
+    out.push('<text x="' + cx + '" y="' + (y0 - 30 * k) + '" ' + labelA + ">BACK WALL</text>");
+    out.push('<text x="' + cx + '" y="' + (yb + 36 * k) + '" ' + labelA + ">FRONT / ENTRY</text>");
+
+    // overall dimensions
+    out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
+    out.push(dimLine(x0 - 14 * k, y0, x0 - 14 * k, yb, fmt(state.d), dimA, true));
+
+    // pan
+    out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + D + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="' + 2 + '"/>');
+
+    // curb bands
+    if (state.curb.on && (mode === "curb" || mode === "review")) {
+      var cw = RULES.curb.drawWidth * s, sd = state.curb.sides;
+      if (sd.back) out.push(band(x0, y0, W, cw));
+      if (sd.front) out.push(band(x0, yb - cw, W, cw));
+      if (sd.left) out.push(band(x0, y0, cw, D));
+      if (sd.right) out.push(band(xr - cw, y0, cw, D));
+    }
+
+    // drain + slope lines
+    if (mode !== "size" && state.drain === "point") {
+      var p = pointPos(), px = X(p.x), py = Y(p.y), r = Math.max(RULES.point.outerDia / 2 * s, 7 * k), bad = pointProblems().length > 0;
+      var slopeA = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"';
+      out.push('<line x1="' + x0 + '" y1="' + y0 + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + xr + '" y1="' + y0 + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + x0 + '" y1="' + yb + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + xr + '" y1="' + yb + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
+      // position dims
+      if (mode === "drain" || mode === "review") {
+        out.push('<line x1="' + x0 + '" y1="' + py + '" x2="' + (px - r) + '" y2="' + py + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
+        out.push(tag((x0 + px - r) / 2, py - 6 * k, fmt(p.x), smallDimA));
+        out.push('<line x1="' + px + '" y1="' + y0 + '" x2="' + px + '" y2="' + (py - r) + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
+        out.push(tag(px + 6 * k, (y0 + py - r) / 2 + 4 * k, fmt(p.y), smallDimA.replace('text-anchor="middle"', 'text-anchor="start"')));
+      }
+      var grate = state.point.grate === "square"
+        ? '<rect x="' + (px - r * 0.55) + '" y="' + (py - r * 0.55) + '" width="' + r * 1.1 + '" height="' + r * 1.1 + '" fill="none" stroke="var(--drain)" stroke-width="1.5"/>'
+        : '<circle cx="' + px + '" cy="' + py + '" r="' + r * 0.6 + '" fill="none" stroke="var(--drain)" stroke-width="1.5"/>';
+      var drainG = '<circle class="knob" cx="' + px + '" cy="' + py + '" r="' + r + '" fill="var(--surface)" stroke="' + (bad ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (bad ? 3 : 2) + '"/>' + grate;
+      if (mode === "drain") out.push('<g class="drag" tabindex="0" role="slider" aria-label="Drain position" data-drag="point"><circle cx="' + px + '" cy="' + py + '" r="' + Math.max(r, 24 * k) + '" fill="transparent"/>' + drainG + "</g>");
+      else out.push(drainG);
+    }
+    if (mode !== "size" && state.drain === "linear") {
+      var R = linRect(), lx = X(R.x), ly = Y(R.y), lw = R.w * s, lh = R.h * s, badL = linearProblems().length > 0;
+      var t = Math.max(lw, lh) === lw ? Math.max(lh, 6 * k) : Math.max(lw, 6 * k);
+      if (R.w > R.h) { ly = ly + lh / 2 - t / 2; lh = t; } else { lx = lx + lw / 2 - t / 2; lw = t; }
+      var sl = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"', L = state.linear;
+      // slope lines from the far corners to the drain ends
+      if (L.wall === "back") out.push(slopeLines([[x0, yb], [xr, yb]], [[lx, ly + lh / 2], [lx + lw, ly + lh / 2]], sl));
+      if (L.wall === "front") out.push(slopeLines([[x0, y0], [xr, y0]], [[lx, ly + lh / 2], [lx + lw, ly + lh / 2]], sl));
+      if (L.wall === "left") out.push(slopeLines([[xr, y0], [xr, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
+      if (L.wall === "right") out.push(slopeLines([[x0, y0], [x0, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
+      if (mode === "drain" || mode === "review") {
+        var st = linStart();
+        if (L.wall === "back" || L.wall === "front") {
+          var wy = L.wall === "back" ? y0 : yb, my = ly + lh / 2;
+          out.push(tag(lx + lw / 2, (L.wall === "back" ? ly + lh + 14 * k : ly - 6 * k), fmt(L.length), smallDimA));
+          out.push('<line x1="' + x0 + '" y1="' + my + '" x2="' + lx + '" y2="' + my + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
+          out.push(tag((x0 + lx) / 2, (L.wall === "back" ? my + 14 * k : my - 6 * k), fmt(st), smallDimA));
+          out.push(tag(xr + 4 * k, (wy + my) / 2 + 4 * k, fmt(L.fromWall) + " from wall", smallDimA.replace('text-anchor="middle"', 'text-anchor="start"').replace(/font-size="[^"]+"/, 'font-size="' + 9.5 * k + '"')));
+        } else {
+          var mx = lx + lw / 2;
+          out.push(tagV(L.wall === "left" ? mx + 12 * k : mx - 12 * k, ly + lh / 2, fmt(L.length), smallDimA));
+          out.push('<line x1="' + mx + '" y1="' + y0 + '" x2="' + mx + '" y2="' + ly + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
+          out.push(tagV(L.wall === "left" ? mx + 12 * k : mx - 12 * k, (y0 + ly) / 2, fmt(st), smallDimA));
+          out.push(tag((L.wall === "left" ? x0 + mx : xr + mx) / 2, yb + 16 * k, fmt(L.fromWall) + " from wall", smallDimA.replace(/font-size="[^"]+"/, 'font-size="' + 9.5 * k + '"')));
+        }
+      }
+      var bar = '<rect class="knob" x="' + lx + '" y="' + ly + '" width="' + lw + '" height="' + lh + '" rx="' + 2 * k + '" fill="var(--drain)" stroke="' + (badL ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (badL ? 3 : 1) + '"/>';
+      if (mode === "drain") {
+        var hp = 18 * k;
+        out.push('<g class="drag" tabindex="0" role="slider" aria-label="Drain position along the wall" data-drag="linear"><rect x="' + (lx - hp) + '" y="' + (ly - hp) + '" width="' + (lw + 2 * hp) + '" height="' + (lh + 2 * hp) + '" fill="transparent"/>' + bar + "</g>");
+      } else out.push(bar);
+    }
+
+    // size handles
+    if (mode === "size") {
+      out.push(handle("w", xr, cy, "Width handle") + handle("d", cx, yb, "Depth handle") + handle("wd", xr, yb, "Corner handle"));
+    }
+
+    svg.innerHTML = out.join("");
+    svg.querySelectorAll(".drag").forEach(bindDrag);
+  }
+
+  function dimLine(xa, ya, xb, yb2, text, attrs, vertical) {
+    var a = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--ink-2)" stroke-width="1" marker-start="url(#tick)" marker-end="url(#tick)"/>';
+    var bw = text.length * 7.6 * k + 10, bh = 20 * k;
+    if (!vertical) return a + '<rect x="' + ((xa + xb) / 2 - bw / 2) + '" y="' + (ya - bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="' + (xa + xb) / 2 + '" y="' + (ya + 4.5 * k) + '" ' + attrs + ">" + text + "</text>";
+    var my = (ya + yb2) / 2;
+    return a + '<g transform="translate(' + xa + " " + my + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + attrs + ">" + text + "</text></g>";
+  }
+  function tag(x, y, text, attrs) { return '<text x="' + x + '" y="' + y + '" ' + attrs + ' paint-order="stroke" stroke="var(--pan)" stroke-width="' + 3 * k + '">' + text + "</text>"; }
+  function tagV(x, y, text, attrs) { return '<g transform="translate(' + x + " " + y + ') rotate(-90)">' + tag(0, 4 * k, text, attrs) + "</g>"; }
+  function band(x, y, w, h) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="url(#hatch)" stroke="var(--pan-edge)" stroke-width="1"/>'; }
+  function slopeLines(froms, tos, attrs) {
+    return '<line x1="' + froms[0][0] + '" y1="' + froms[0][1] + '" x2="' + tos[0][0] + '" y2="' + tos[0][1] + '" ' + attrs + '/>' +
+      '<line x1="' + froms[1][0] + '" y1="' + froms[1][1] + '" x2="' + tos[1][0] + '" y2="' + tos[1][1] + '" ' + attrs + "/>";
+  }
+  function handle(kind, x, y, name) {
+    var r = 10 * k, sw = 2.5 * k;
+    var knob = kind === "wd"
+      ? '<rect class="knob" x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + 3 * k + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="' + sw + '"/>'
+      : '<circle class="knob" cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="' + sw + '"/>';
+    return '<g class="drag" tabindex="0" role="slider" aria-label="' + name + '" data-drag="' + kind + '"><circle cx="' + x + '" cy="' + y + '" r="' + 24 * k + '" fill="transparent"/>' + knob + "</g>";
+  }
+
+  function toPlan(svg, e) {
+    var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    var p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return { x: (p.x - view.x0) / view.s, y: (p.y - view.y0) / view.s };
+  }
+
+  function bindDrag(g) {
+    var kind = g.dataset.drag, svg = g.ownerSVGElement;
+    g.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      var start = toPlan(svg, e);
+      drag = { kind: kind, id: e.pointerId, start: start, orig: kind === "point" ? pointPos() : kind === "linear" ? { s: linStart() } : null };
+      if (kind === "point") { state.point.x = drag.orig.x; state.point.y = drag.orig.y; state.point.centered = false; }
+      if (kind === "linear") { state.linear.start = drag.orig.s; state.linear.centered = false; }
+      svg.setPointerCapture(e.pointerId);
+    });
+    g.addEventListener("keydown", function (e) {
+      var step = e.shiftKey ? 1 : 1 / RULES.precision, dx = 0, dy = 0;
+      if (e.key === "ArrowRight") dx = step; else if (e.key === "ArrowLeft") dx = -step;
+      else if (e.key === "ArrowDown") dy = step; else if (e.key === "ArrowUp") dy = -step; else return;
+      e.preventDefault();
+      applyMove(kind, dx, dy, RULES.precision);
+      finishMove(kind, true);
+    });
+  }
+
+  // Moves by dx/dy inches from the CURRENT state (keyboard) or from drag origin (pointer)
+  function applyMove(kind, dx, dy, den, fromOrig) {
+    if (kind === "w" || kind === "wd") { state.w = clamp(snap(state.w + dx, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
+    if (kind === "d" || kind === "wd") { state.d = clamp(snap(state.d + dy, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; }
+    if (kind === "point") {
+      var base = fromOrig || pointPos(), m = pointMin();
+      state.point.centered = false;
+      state.point.x = clamp(snap(base.x + dx, den), Math.min(m, state.w / 2), Math.max(state.w - m, state.w / 2));
+      state.point.y = clamp(snap(base.y + dy, den), Math.min(m, state.d / 2), Math.max(state.d - m, state.d / 2));
+    }
+    if (kind === "linear") {
+      var L = state.linear, along = (L.wall === "back" || L.wall === "front") ? dx : dy;
+      var b = fromOrig ? fromOrig.s : linStart(), g = RULES.linear.endGap;
+      L.centered = false;
+      L.start = clamp(snap(b + along, den), g, Math.max(g, wallLen(L.wall) - g - L.length));
+    }
+  }
+  function finishMove(kind, refocus) {
+    syncLocationFields();
+    if (kind === "w" || kind === "d" || kind === "wd") { setField("w", state.w); setField("d", state.d); }
+    drawPlan(planMode, !!drag);
+    refreshLive();
+    if (refocus) { var again = document.querySelector('[data-drag="' + kind + '"]'); if (again) again.focus(); }
+  }
+
+  window.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var svg = document.getElementById("plan"); if (!svg) return;
+    var p = toPlan(svg, e), kind = drag.kind;
+    if (kind === "w" || kind === "d" || kind === "wd") {
+      // edge handles set the size directly from the pointer
+      if (kind !== "d") { state.w = clamp(snap(p.x, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
+      if (kind !== "w") { state.d = clamp(snap(p.y, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; }
+    } else {
+      applyMove(kind, p.x - drag.start.x, p.y - drag.start.y, RULES.dragSnap, drag.orig);
+    }
+    finishMove(kind, false);
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var kind = drag.kind; drag = null;
+    drawPlan(planMode, false);
+    refreshLive();
+    if (e.pointerType !== "touch") { var again = document.querySelector('[data-drag="' + kind + '"]'); if (again) again.focus(); }
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  var rT;
+  window.addEventListener("resize", function () { clearTimeout(rT); rT = setTimeout(function () { if (planMode && !drag) drawPlan(planMode, false); }, 120); });
+
+  /* =====================================================================
+     STEP 1 · Drain type
+     ===================================================================== */
   function renderDrain() {
-    $step.innerHTML = '<div><h2>Choose your drain.</h2><p class="lede">Every custom ShowerSlope pan slopes 2% to the drain. Pick the drain type you’re installing.</p></div>' +
+    live = null; planMode = null;
+    $step.innerHTML = '<div><h2>Choose your drain.</h2><p class="lede">Every custom ShowerSlope pan slopes ' + RULES.slope + '. Pick the drain type you’re installing.</p></div>' +
       cards(DRAINS, state.drain, drainIcon, "drain") +
       '<p class="note">Need a standard size? Standard pans have a fixed drain location and are sold as regular products. This configurator is for custom pans only, even when the size matches a standard.</p>';
     $step.querySelectorAll("[data-drain]").forEach(function (b) {
@@ -250,7 +708,11 @@ details.rules code { font-family: var(--font-mono); }
     });
   }
 
+  /* =====================================================================
+     STEP 2 · Shape
+     ===================================================================== */
   function renderShape() {
+    live = null; planMode = null;
     $step.innerHTML = '<div><h2>Choose your shape.</h2><p class="lede">Pick the outline closest to your shower floor. You’ll enter exact sizes next.</p></div>' +
       cards(SHAPES, state.shape, shapeIcon, "shape");
     $step.querySelectorAll("[data-shape]").forEach(function (b) {
@@ -258,250 +720,291 @@ details.rules code { font-family: var(--font-mono); }
     });
   }
 
-  /* ---------- Size step with drag handles ---------- */
-  var VB_W = 400, VB_H = 300, M = 52, view = null, drag = null, k = 1;
-
-  function fitView(w, d) {
-    // 0.8 leaves room to drag the pan bigger before it reaches the edge
-    var s = 0.8 * Math.min((VB_W - 2 * M) / w, (VB_H - 2 * M) / d);
-    return { s: s, x0: (VB_W - w * s) / 2, y0: (VB_H - d * s) / 2 };
-  }
-
+  /* =====================================================================
+     STEP 3 · Size
+     ===================================================================== */
   function renderSize() {
     $step.innerHTML =
-      '<div><h2>Enter your pan size.</h2><p class="lede">Enter the finished outside size of the pan in inches. Drag the handles for a rough size, then type the exact numbers. Fractions down to 1/32″ are fine (59 1/2, 59-1/2 or 59.5).</p></div>' +
-      '<div class="size-grid">' +
-        '<div><div class="stage"><svg id="draw" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>' +
-        '<p class="hint">Drag the round handles. Dragging moves in 1/4″ steps; select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+      '<div><h2>Enter your pan size.</h2><p class="lede">Enter the finished outside size in inches. Drag the handles for a rough size, then type exact numbers. Fractions down to 1/32″ are fine: 59 1/2, 59-1/2 or 59.5.</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") +
+        '<p class="hint">Drag the handles. Dragging moves in 1/4″ steps. On a computer, select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
         '<div class="fields">' +
-          field("w", "Width", "left to right, along the back wall") +
-          field("d", "Depth", "back wall to front entry") +
+          numField("w", "Width", "left to right, along the back wall", state.w) +
+          numField("d", "Depth", "back wall to front entry", state.d) +
           '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>" +
           '<div class="readout"><span class="big" id="readout"></span><span class="small" id="area"></span></div>' +
-          '<div id="limit"></div>' +
-        "</div>" +
-      "</div>" +
-      '<details class="rules"><summary>Test rules in this version (placeholders)</summary><ul>' +
-        "<li>Smallest fraction: <code>1/32″</code>. Shop tolerance: <code>1/8″</code>.</li>" +
-        "<li>Each side: <code>" + fmt(RULES.minSide) + "</code> to <code>" + fmt(RULES.maxSide) + "</code> (placeholder, needs KBRS numbers).</li>" +
-        "<li>Self-serve size limit: <code>" + RULES.maxArea.toLocaleString() + " sq in</code> (from the earlier configurator).</li>" +
-      "</ul></details>";
+          '<div id="alerts"></div>' +
+        "</div></div>" + rulesBox(["size"]);
 
-    function field(id, label, sub) {
-      return '<div class="field"><label for="in-' + id + '">' + label + ' <span class="sub">' + sub + "</span></label>" +
-        '<div class="inputrow"><button type="button" class="step-btn" data-step="' + id + '" data-dir="-1" aria-label="' + label + ' minus 1/8 inch">−</button>' +
-        '<input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false">' +
-        '<button type="button" class="step-btn" data-step="' + id + '" data-dir="1" aria-label="' + label + ' plus 1/8 inch">+</button></div>' +
-        '<div class="echo" id="echo-' + id + '"></div></div>';
-    }
-
-    var inW = document.getElementById("in-w"), inD = document.getElementById("in-d");
-    inW.value = fmt(state.w).replace("″", ""); inD.value = fmt(state.d).replace("″", "");
-
-    [["w", inW], ["d", inD]].forEach(function (pair) {
-      var key = pair[0], input = pair[1], echo = document.getElementById("echo-" + key);
-      function commit(final) {
-        var v = parse(input.value);
-        if (v === null) { input.setAttribute("aria-invalid", "true"); echo.className = "echo err"; echo.textContent = "Enter a size."; return; }
-        if (isNaN(v)) { input.setAttribute("aria-invalid", "true"); echo.className = "echo err"; echo.textContent = "Use a number like 59.5 or 59 1/2."; return; }
-        var snapped = snap(v, RULES.precision), err = sideError(snapped);
-        input.setAttribute("aria-invalid", err ? "true" : "false");
-        echo.className = err ? "echo err" : "echo";
-        echo.textContent = err || ("= " + fmt(snapped) + (snapped !== v ? "  (rounded to nearest 1/32″)" : ""));
-        setDim(key, snapped, false);
-        if (final && !err) input.value = fmt(snapped).replace("″", "");
-      }
-      input.addEventListener("input", function () { commit(false); });
-      input.addEventListener("change", function () { commit(true); });
-      input.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(true); input.blur(); } });
-    });
-
-    $step.querySelectorAll("[data-step]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var key = b.dataset.step, v = snap(state[key] + (+b.dataset.dir) / RULES.stepButton, RULES.precision);
-        setDim(key, clampSide(v), true);
-      });
-    });
-
+    bindNum("w", function () { return state.w; }, function (v) { state.w = v; if (state.square) { state.d = v; setField("d", v); } }, sideError);
+    bindNum("d", function () { return state.d; }, function (v) { state.d = v; if (state.square) { state.w = v; setField("w", v); } }, sideError);
     document.getElementById("square").addEventListener("change", function (e) {
       state.square = e.target.checked;
-      if (state.square) setDim("d", state.w, true); else { save(); update(); }
+      if (state.square) { state.d = state.w; setField("d", state.d); }
+      refreshLive();
     });
-
-    view = fitView(state.w, state.d);
-    drawPan();
-    update();
-  }
-
-  function clampSide(v) { return Math.min(RULES.maxSide, Math.max(RULES.minSide, v)); }
-
-  function setDim(key, v, syncInput) {
-    state[key] = v;
-    if (state.square) { state[key === "w" ? "d" : "w"] = v; syncInput = true; }
-    save();
-    if (syncInput) {
-      ["w", "d"].forEach(function (k) {
-        var el = document.getElementById("in-" + k), echo = document.getElementById("echo-" + k);
-        if (el && document.activeElement !== el) { el.value = fmt(state[k]).replace("″", ""); el.setAttribute("aria-invalid", "false"); }
-        if (echo && document.activeElement !== el) { echo.className = "echo"; echo.textContent = ""; }
-      });
-    }
-    if (!drag) view = fitView(state.w, state.d);
-    drawPan();
-    update();
-  }
-
-  function drawPan() {
-    var svg = document.getElementById("draw");
-    if (!svg) return;
-    var s = view.s, x0 = view.x0, y0 = view.y0, W = state.w * s, D = state.d * s;
-    var xr = x0 + W, yb = y0 + D, cx = x0 + W / 2, cy = y0 + D / 2;
-    // k converts screen pixels to drawing units, so text and handles stay finger-sized on a phone
-    k = Math.max(0.8, Math.min(1.6, VB_W / (svg.clientWidth || VB_W)));
-    var label = 'font-family="var(--font-body)" font-size="' + (11 * k) + '" fill="var(--ink-2)" text-anchor="middle" letter-spacing="1.2"';
-    var dim = 'font-family="var(--font-mono)" font-size="' + (13 * k) + '" font-weight="500" fill="var(--ink)" text-anchor="middle"';
-    var arrow = 'stroke="var(--ink-2)" stroke-width="1" marker-start="url(#tick)" marker-end="url(#tick)"';
-    svg.innerHTML =
-      '<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker></defs>' +
-      '<text x="' + cx + '" y="' + (y0 - 30) + '" ' + label + ">BACK WALL</text>" +
-      '<text x="' + cx + '" y="' + (yb + 40) + '" ' + label + ">FRONT / ENTRY</text>" +
-      '<line x1="' + x0 + '" y1="' + (y0 - 14) + '" x2="' + xr + '" y2="' + (y0 - 14) + '" ' + arrow + "/>" +
-      '<rect x="' + (cx - bw(state.w) / 2) + '" y="' + (y0 - 14 - 11 * k) + '" width="' + bw(state.w) + '" height="' + 22 * k + '" fill="var(--bg)"/>' +
-      '<text x="' + cx + '" y="' + (y0 - 14 + 4.5 * k) + '" ' + dim + ">" + fmt(state.w) + "</text>" +
-      '<line x1="' + (x0 - 14) + '" y1="' + y0 + '" x2="' + (x0 - 14) + '" y2="' + yb + '" ' + arrow + "/>" +
-      '<g transform="translate(' + (x0 - 14) + " " + cy + ') rotate(-90)"><rect x="' + (-bw(state.d) / 2) + '" y="' + (-11 * k) + '" width="' + bw(state.d) + '" height="' + 22 * k + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + dim + ">" + fmt(state.d) + "</text></g>" +
-      '<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + D + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"/>' +
-      handle("w", xr, cy, "Width handle") + handle("d", cx, yb, "Depth handle") + handle("wd", xr, yb, "Corner handle");
-    svg.querySelectorAll(".handle").forEach(bindHandle);
-  }
-
-  // width of the background box behind a dimension label
-  function bw(v) { return fmt(v).length * 8 * k + 10; }
-
-  function handle(kind, x, y, name) {
-    var r = 10 * k, sw = 2.5 * k;
-    var knob = kind === "wd"
-      ? '<rect class="knob" x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + 3 * k + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="' + sw + '"/>'
-      : '<circle class="knob" cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="' + sw + '"/>';
-    return '<g class="handle" tabindex="0" role="slider" aria-label="' + name + '" data-kind="' + kind + '">' +
-      '<circle cx="' + x + '" cy="' + y + '" r="' + 24 * k + '" fill="transparent"/>' + knob + "</g>";
-  }
-
-  function toSvg(svg, e) {
-    var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-    return p.matrixTransform(svg.getScreenCTM().inverse());
-  }
-
-  function bindHandle(g) {
-    var kind = g.dataset.kind, svg = g.ownerSVGElement;
-    g.addEventListener("pointerdown", function (e) {
-      e.preventDefault();
-      // Keep the scale fixed while dragging so the handle stays under the finger; refit on release
-      drag = { kind: kind, id: e.pointerId };
-      svg.setPointerCapture(e.pointerId);
-    });
-    g.addEventListener("keydown", function (e) {
-      var step = e.shiftKey ? 1 : 1 / RULES.precision, dw = 0, dd = 0;
-      if (e.key === "ArrowRight") dw = step; else if (e.key === "ArrowLeft") dw = -step;
-      else if (e.key === "ArrowDown") dd = step; else if (e.key === "ArrowUp") dd = -step; else return;
-      e.preventDefault();
-      if (kind !== "d" && dw) setDim("w", clampSide(snap(state.w + dw, RULES.precision)), true);
-      if (kind !== "w" && dd) setDim("d", clampSide(snap(state.d + dd, RULES.precision)), true);
-      var again = document.querySelector('.handle[data-kind="' + kind + '"]'); if (again) again.focus();
-    });
-  }
-
-  function onMove(e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    var svg = document.getElementById("draw"); if (!svg) return;
-    var p = toSvg(svg, e);
-    if (drag.kind !== "d") { var w = clampSide(snap((p.x - view.x0) / view.s, RULES.dragSnap)); state.w = w; if (state.square) state.d = w; }
-    if (drag.kind !== "w") { var d = clampSide(snap((p.y - view.y0) / view.s, RULES.dragSnap)); state.d = d; if (state.square) state.w = d; }
-    syncFields();
-    drawPan();
-    update();
-  }
-  function onUp(e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    var kind = drag.kind;
-    drag = null; save();
-    view = fitView(state.w, state.d);
-    drawPan();
-    var again = document.querySelector('.handle[data-kind="' + kind + '"]'); if (again && e.pointerType !== "touch") again.focus();
-  }
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onUp);
-  window.addEventListener("pointercancel", onUp);
-
-  function syncFields() {
-    ["w", "d"].forEach(function (k) {
-      var el = document.getElementById("in-" + k), echo = document.getElementById("echo-" + k);
-      if (el) { el.value = fmt(state[k]).replace("″", ""); el.setAttribute("aria-invalid", "false"); }
-      if (echo) { echo.className = "echo"; echo.textContent = ""; }
-    });
-  }
-
-  function areaOver() { return state.w * state.d > RULES.maxArea; }
-
-  function update() {
-    var ro = document.getElementById("readout");
-    if (ro) {
+    live = function () {
+      if (!drag) drawPlan("size", false);
       var area = state.w * state.d;
-      ro.textContent = fmt(state.w) + " × " + fmt(state.d);
+      document.getElementById("readout").textContent = fmt(state.w) + " × " + fmt(state.d);
       document.getElementById("area").textContent = "Width × depth · " + (area / 144).toFixed(1) + " sq ft (" + Math.round(area).toLocaleString() + " sq in)";
-      document.getElementById("limit").innerHTML = areaOver()
-        ? '<div class="alert"><strong>Too large to order online.</strong> This pan is ' + Math.round(area).toLocaleString() + " sq in; online orders go up to " + RULES.maxArea.toLocaleString() + " sq in. Contact KBRS for a quote on this size.</div>"
-        : "";
+      document.getElementById("alerts").innerHTML = alertsHtml(state.w * state.d > RULES.size.maxArea ? sizeProblems().slice(-1) : []);
+    };
+    drawPlan("size", false);
+    live();
+  }
+
+  /* =====================================================================
+     STEP 4 · Drain details (point or linear)
+     ===================================================================== */
+  function renderLocation() {
+    if (state.drain === "point") renderPoint(); else renderLinear();
+  }
+
+  function renderPoint() {
+    var P = state.point, pos = pointPos();
+    $step.innerHTML =
+      '<div><h2>Place your drain.</h2><p class="lede">Choose the grate and where the drain sits. Measurements go to the center of the drain.</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it. On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+        '<div class="fields">' +
+          '<div class="group"><span class="label">Grate</span>' + seg("grate", RULES.point.grates, P.grate) + "</div>" +
+          '<div class="group"><span class="label">Drain location</span>' + seg("centered", [{ id: "yes", name: "Center of the pan" }, { id: "no", name: "Somewhere else" }], P.centered ? "yes" : "no") + "</div>" +
+          '<div id="offsets"' + (P.centered ? " hidden" : "") + ">" +
+            numField("px", "From left wall", "to drain center", pos.x) +
+            numField("py", "From back wall", "to drain center", pos.y) +
+          "</div>" +
+          '<div class="readout"><span class="small">Drain center</span><span class="big" id="pread"></span></div>' +
+          '<div id="alerts"></div>' +
+        "</div></div>" + rulesBox(["point"]);
+
+    bindSeg("grate", function (v) { P.grate = v; renderPoint(); refreshLive(); });
+    bindSeg("centered", function (v) {
+      var p = pointPos(); P.centered = v === "yes";
+      if (!P.centered) { P.x = p.x; P.y = p.y; }
+      renderPoint(); refreshLive();
+    });
+    var m = pointMin();
+    bindNum("px", function () { return pointPos().x; }, function (v) { P.centered = false; P.x = v; }, function (v) { return v < m || state.w - v < m ? "Keep the drain center " + fmt(m) + " or more from each wall (" + fmt(m) + " to " + fmt(state.w - m) + ")." : ""; });
+    bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return v < m || state.d - v < m ? "Keep the drain center " + fmt(m) + " or more from each wall (" + fmt(m) + " to " + fmt(state.d - m) + ")." : ""; });
+    live = function () {
+      if (!drag) drawPlan("drain", false);
+      var p = pointPos();
+      document.getElementById("pread").textContent = fmt(p.x) + " from left · " + fmt(p.y) + " from back";
+      document.getElementById("alerts").innerHTML = alertsHtml(pointProblems());
+    };
+    drawPlan("drain", false);
+    live();
+  }
+
+  function renderLinear() {
+    var L = state.linear, max = linMaxLen(L.wall);
+    var lengthOpts = RULES.linear.lengths.map(function (n) { return { id: n, name: n + "″", disabled: n > max + 1e-9 }; });
+    lengthOpts.push({ id: "other", name: "Other" });
+    $step.innerHTML =
+      '<div><h2>Set up your linear drain.</h2><p class="lede">Choose the drain, which wall it runs along, and where it sits on that wall.</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to slide it along the wall. On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+        '<div class="fields">' +
+          '<div class="group"><span class="label">Drain type</span>' + seg("ltype", RULES.linear.types, L.type) + "</div>" +
+          '<div class="group"><span class="label">Runs along</span>' + seg("wall", WALLS, L.wall) + "</div>" +
+          '<div class="group"><span class="label">Drain length <span class="sub">longest that fits this wall: ' + fmt(max) + "</span></span>" + seg("length", lengthOpts, L.other ? "other" : L.length, "lengths") +
+            '<div id="otherlen"' + (L.other ? "" : " hidden") + ">" + numField("ll", "Other length", "", L.length) + "</div></div>" +
+          numField("lw", "From wall to drain centerline", "", L.fromWall) +
+          '<div class="group"><span class="label">Position on the wall</span>' + seg("lcentered", [{ id: "yes", name: "Centered" }, { id: "no", name: "Set distance" }], L.centered ? "yes" : "no") +
+            '<div id="lstart"' + (L.centered ? " hidden" : "") + ">" + numField("ls", "From " + endName(L.wall), "to the end of the drain", linStart()) + "</div></div>" +
+          '<div id="alerts"></div>' +
+        "</div></div>" + rulesBox(["linear"]);
+
+    bindSeg("ltype", function (v) { L.type = v; renderLinear(); refreshLive(); });
+    bindSeg("wall", function (v) {
+      L.wall = v; L.centered = true;
+      var mx = linMaxLen(v);
+      if (L.length > mx) { var fit = RULES.linear.lengths.filter(function (n) { return n <= mx; }); L.length = fit.length ? fit[fit.length - 1] : snap(mx, RULES.precision); L.other = !fit.length; }
+      renderLinear(); refreshLive();
+    });
+    bindSeg("length", function (v) {
+      if (v === "other") { L.other = true; } else { L.other = false; L.length = +v; }
+      renderLinear(); refreshLive();
+    });
+    bindSeg("lcentered", function (v) {
+      var st = linStart(); L.centered = v === "yes"; if (!L.centered) L.start = snap(st, RULES.precision);
+      renderLinear(); refreshLive();
+    });
+    bindNum("ll", function () { return L.length; }, function (v) { L.length = v; }, function (v) {
+      if (v < RULES.linear.minLength) return "Shortest drain is " + fmt(RULES.linear.minLength) + ".";
+      if (v > linMaxLen(L.wall)) return "Longest drain that fits this wall is " + fmt(linMaxLen(L.wall)) + ".";
+      return "";
+    });
+    bindNum("lw", function () { return L.fromWall; }, function (v) { L.fromWall = v; }, function (v) {
+      if (v < RULES.linear.minFromWall) return "Minimum is " + fmt(RULES.linear.minFromWall) + ".";
+      if (v > crossLen(L.wall) / 2) return "Must be in the half of the pan nearest the wall.";
+      return "";
+    });
+    bindNum("ls", function () { return linStart(); }, function (v) { L.centered = false; L.start = v; }, function (v) {
+      var g = RULES.linear.endGap, hi = wallLen(L.wall) - g - L.length;
+      return v < g || v > hi ? "Use " + fmt(g) + " to " + fmt(Math.max(g, hi)) + " so the drain clears both side walls." : "";
+    });
+    live = function () {
+      if (!drag) drawPlan("drain", false);
+      document.getElementById("alerts").innerHTML = alertsHtml(linearProblems());
+    };
+    drawPlan("drain", false);
+    live();
+  }
+  function syncLocationFields() {
+    if (STEPS[state.step].id !== "location") return;
+    if (state.drain === "point") {
+      var p = pointPos();
+      var off = document.getElementById("offsets");
+      if (off && off.hidden && !state.point.centered) {
+        off.hidden = false;
+        var b = $step.querySelectorAll('[data-seg="centered"] button');
+        b.forEach(function (x) { x.setAttribute("aria-checked", String(x.dataset.val === "no")); });
+      }
+      setField("px", p.x); setField("py", p.y);
+    } else {
+      var ls = document.getElementById("lstart");
+      if (ls && ls.hidden && !state.linear.centered) {
+        ls.hidden = false;
+        $step.querySelectorAll('[data-seg="lcentered"] button').forEach(function (x) { x.setAttribute("aria-checked", String(x.dataset.val === "no")); });
+      }
+      setField("ls", linStart());
     }
-    renderActions();
   }
 
-  function renderPlaceholder() {
-    var drain = DRAINS.filter(function (d) { return d.id === state.drain; })[0];
-    $step.innerHTML = '<div class="placeholder"><h2>Drain location comes in the next build.</h2>' +
-      '<p class="lede">This is as far as v0.1 goes. Once the size step feels right, we’ll add placing the drain, with the rules checked as you go.</p>' +
-      '<dl class="summary"><dt>Product</dt><dd>' + (drain ? drain.name : "—") + "</dd><dt>Shape</dt><dd>Square / Rectangle</dd>" +
-      "<dt>Size</dt><dd>" + fmt(state.w) + " × " + fmt(state.d) + "</dd></dl></div>";
+  /* =====================================================================
+     STEP 5 · Curb
+     ===================================================================== */
+  function renderCurb() {
+    var C = state.curb;
+    $step.innerHTML =
+      '<div><h2>Do you need a curb?</h2><p class="lede">A curb is a raised edge on one or more sides of the pan, usually at the entry.</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + "</div>" +
+        '<div class="fields">' +
+          '<div class="group">' + seg("curbon", [{ id: "no", name: "No curb" }, { id: "yes", name: "Add a curb" }], C.on ? "yes" : "no") + "</div>" +
+          '<div id="curbopts"' + (C.on ? "" : " hidden") + ' class="fields">' +
+            '<div class="group"><span class="label">Curb type</span>' + seg("curbtype", RULES.curb.types, C.type) + "</div>" +
+            '<div class="group"><span class="label">Which sides?</span><div class="checks">' +
+              WALLS.map(function (w) { return '<label class="check"><input type="checkbox" data-side="' + w.id + '"' + (C.sides[w.id] ? " checked" : "") + "> " + w.name + "</label>"; }).join("") +
+            "</div></div>" +
+          "</div>" +
+          '<div id="alerts"></div>' +
+        "</div></div>" + rulesBox(["curb"]);
+    bindSeg("curbon", function (v) { C.on = v === "yes"; renderCurb(); refreshLive(); });
+    bindSeg("curbtype", function (v) { C.type = v; renderCurb(); refreshLive(); });
+    $step.querySelectorAll("[data-side]").forEach(function (cb) {
+      cb.addEventListener("change", function () { C.sides[cb.dataset.side] = cb.checked; refreshLive(); });
+    });
+    live = function () { drawPlan("curb", false); document.getElementById("alerts").innerHTML = alertsHtml(curbProblems()); };
+    live();
   }
 
-  function stepValid() {
-    var id = STEPS[state.step].id;
-    if (id === "drain") return !!state.drain;
-    if (id === "shape") return state.shape === "rect";
-    if (id === "size") return !sideError(state.w) && !sideError(state.d) && !areaOver() && !document.querySelector('[aria-invalid="true"]');
-    return false;
+  /* =====================================================================
+     STEP 6 · Review
+     ===================================================================== */
+  function specs() {
+    var drain = byId(DRAINS, state.drain), rows = [
+      ["product", drain ? drain.name : ""],
+      ["shape", "Square / Rectangle"],
+      ["width_in", fmt(state.w)],
+      ["depth_in", fmt(state.d)],
+      ["area_sq_in", Math.round(state.w * state.d)],
+      ["slope", RULES.slope]
+    ];
+    if (state.drain === "point") {
+      var p = pointPos();
+      rows.push(["drain_grate", byId(RULES.point.grates, state.point.grate).name]);
+      rows.push(["drain_center_from_left_in", fmt(p.x)]);
+      rows.push(["drain_center_from_back_in", fmt(p.y)]);
+      rows.push(["drain_centered", state.point.centered ? "yes" : "no"]);
+    } else {
+      var L = state.linear;
+      rows.push(["drain_type", byId(RULES.linear.types, L.type).name]);
+      rows.push(["drain_length_in", fmt(L.length)]);
+      rows.push(["drain_wall", byId(WALLS, L.wall).name]);
+      rows.push(["drain_centerline_from_wall_in", fmt(L.fromWall)]);
+      rows.push(["drain_end_from_" + endName(L.wall).replace(" ", "_") + "_in", fmt(linStart())]);
+    }
+    rows.push(["curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name + " — " + curbSides() : "none"]);
+    rows.push(["job_name", state.job || ""]);
+    rows.push(["notes", state.notes || ""]);
+    return rows;
+  }
+  function curbSides() {
+    return WALLS.filter(function (w) { return state.curb.sides[w.id]; }).map(function (w) { return w.name.toLowerCase(); }).join(", ");
   }
 
-  function renderActions() {
-    $back.disabled = state.step === 0;
-    var id = STEPS[state.step].id;
-    $next.hidden = id === "location";
-    $next.textContent = id === "size" ? "Next: drain location" : "Next";
-    $next.disabled = !stepValid();
-    var bits = [];
-    var drain = DRAINS.filter(function (d) { return d.id === state.drain; })[0];
-    if (drain) bits.push(drain.name);
-    if (state.shape === "rect" && state.step >= 1) bits.push("Rectangle");
-    if (state.step >= 2) bits.push(fmt(state.w) + " × " + fmt(state.d));
-    $chosen.textContent = bits.join(" · ");
+  function renderReview() {
+    var drain = byId(DRAINS, state.drain), ok = allValid(), drainLine, drainSub;
+    if (state.drain === "point") {
+      var p = pointPos();
+      drainLine = byId(RULES.point.grates, state.point.grate).name + (state.point.centered ? ", centered" : "");
+      drainSub = "Center " + fmt(p.x) + " from left wall, " + fmt(p.y) + " from back wall";
+    } else {
+      var L = state.linear;
+      drainLine = fmt(L.length) + " " + byId(RULES.linear.types, L.type).name.toLowerCase() + " along the " + byId(WALLS, L.wall).name.toLowerCase();
+      drainSub = "Centerline " + fmt(L.fromWall) + " from wall · " + (L.centered ? "centered on the wall" : "end " + fmt(linStart()) + " from " + endName(L.wall));
+    }
+    function row(label, val, sub, step) {
+      return "<dt>" + label + "</dt><dd>" + val + (sub ? "<span>" + sub + "</span>" : "") + ' <button type="button" class="edit" data-goto="' + step + '">Edit</button></dd>';
+    }
+    $step.innerHTML =
+      '<div><h2>Review your pan.</h2><p class="lede">Check everything below. After you order, KBRS reviews your drawing before anything is made.</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + "</div>" +
+        '<div class="fields">' +
+          '<dl class="summary">' +
+            row("Product", drain.name, "", 0) +
+            row("Shape", "Square / Rectangle", "", 1) +
+            row("Size", fmt(state.w) + " × " + fmt(state.d), (state.w * state.d / 144).toFixed(1) + " sq ft · slopes " + RULES.slope, 2) +
+            row("Drain", drainLine, drainSub, 3) +
+            row("Curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name : "No curb", state.curb.on ? curbSides() : "", 4) +
+          "</dl>" +
+          (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
+          '<div class="field"><label for="job">Job name or PO <span class="sub">optional</span></label><input type="text" id="job" maxlength="80" value="' + esc(state.job) + '"></div>' +
+          '<div class="field"><label for="notes">Notes for KBRS <span class="sub">optional</span></label><textarea id="notes" maxlength="1000">' + esc(state.notes) + "</textarea></div>" +
+          '<button type="button" class="btn primary" disabled>Add to cart</button>' +
+          '<p class="hint">Price and Add to cart come when this moves into Shopify.</p>' +
+        "</div></div>" +
+        '<details class="rules"><summary>What gets sent with the order</summary><div class="tablewrap"><table class="specs"><tbody id="specs"></tbody></table></div></details>';
+    $step.querySelectorAll("[data-goto]").forEach(function (b) { b.addEventListener("click", function () { go(+b.dataset.goto); }); });
+    document.getElementById("job").addEventListener("input", function (e) { state.job = e.target.value; refreshLive(); });
+    document.getElementById("notes").addEventListener("input", function (e) { state.notes = e.target.value; refreshLive(); });
+    live = function () {
+      document.getElementById("specs").innerHTML = specs().map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("");
+    };
+    drawPlan("review", false);
+    live();
   }
 
-  function render() {
-    if (state.step > 3) state.step = 3;
-    renderRail();
-    var id = STEPS[state.step].id;
-    if (id === "drain") renderDrain();
-    else if (id === "shape") renderShape();
-    else if (id === "size") renderSize();
-    else renderPlaceholder();
-    renderActions();
+  /* ---------- Rules box shown under each step ---------- */
+  function rulesBox(which) {
+    var li = [];
+    if (which.indexOf("size") > -1) {
+      li.push("Smallest fraction <code>1/32″</code>; shop tolerance <code>1/8″</code>.");
+      li.push("Each side <code>" + fmt(RULES.size.minSide) + "</code> to <code>" + fmt(RULES.size.maxSide) + "</code> (placeholder).");
+      li.push("Online size limit <code>" + RULES.size.maxArea.toLocaleString() + " sq in</code> (earlier configurator).");
+    }
+    if (which.indexOf("point") > -1) {
+      li.push("Drain outside diameter <code>" + fmt(RULES.point.outerDia) + "</code> (Pan Designer).");
+      li.push("Drain edge at least <code>" + fmt(RULES.point.minEdgeToWall) + "</code> from every wall, so the center is at least <code>" + fmt(pointMin()) + "</code> from each wall (placeholder).");
+      li.push("Grate choices: round or square (earlier configurator; models to confirm).");
+    }
+    if (which.indexOf("linear") > -1) {
+      li.push("Stock lengths <code>" + RULES.linear.lengths.join(", ") + "″</code> (earlier configurator); other lengths <code>" + fmt(RULES.linear.minLength) + "</code> and up (placeholder).");
+      li.push("At least <code>" + fmt(RULES.linear.endGap) + "</code> between each drain end and the side walls (placeholder).");
+      li.push("Wall to drain centerline at least <code>" + fmt(RULES.linear.minFromWall) + "</code>, default <code>" + fmt(RULES.linear.defaultFromWall) + "</code> (placeholder).");
+      li.push("Drain types: flanged and keyhole (from the Pan Designer notes).");
+    }
+    if (which.indexOf("curb") > -1) {
+      li.push("Curb types: standard and hard (earlier configurator). Sizes and which sides are allowed still need confirming.");
+      li.push("Curb width on the drawing is a placeholder (<code>" + fmt(RULES.curb.drawWidth) + "</code>).");
+    }
+    return '<details class="rules"><summary>Rules used in this step</summary><ul>' + li.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></details>";
   }
 
-  $next.addEventListener("click", function () { if (stepValid()) { state.step++; save(); render(); window.scrollTo(0, 0); } });
-  $back.addEventListener("click", function () { if (state.step > 0) { state.step--; save(); render(); window.scrollTo(0, 0); } });
-  document.getElementById("reset").addEventListener("click", function () {
-    state = { step: 0, drain: null, shape: null, w: 60, d: 36, square: false }; save(); render();
-  });
+  /* ---------- Buttons ---------- */
+  $next.addEventListener("click", function () { if (!stepProblems(STEPS[state.step].id).length) go(state.step + 1); });
+  $back.addEventListener("click", function () { if (state.step > 0) go(state.step - 1); });
+  document.getElementById("reset").addEventListener("click", function () { state = fresh(); save(); render(); });
 
   render();
 })();
