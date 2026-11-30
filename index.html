@@ -199,6 +199,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 .form-drawing.big { min-height: 45vh; display: flex; align-items: center; }
 .form-drawing.big svg { max-height: 70vh; }
 .internal .form-table { font-size: 12.5px; }
+.internal .aspire th, .internal .aspire td { width: auto; white-space: nowrap; padding-right: 14px; }
 .internal .form-table th, .internal .form-table td { padding: 5px 10px 5px 0; }
 .form-drawing { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
 .form-drawing svg { display: block; width: 100%; height: auto; }
@@ -1720,7 +1721,38 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
     if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' +
-      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + "</section>";
+      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + aspireHtml() + "</section>";
+  }
+  /* Outline for Aspire, as the order form drawing is oriented, measured from the red L origin (bottom-left).
+     X runs right and Y runs up. Each side's A is the direction of the line the way Aspire shows it while drawing
+     (0 = right, 90 = down, -90 = up, 180 = left), which is not the angle inside the corner. */
+  function aspireOutline() {
+    var P = poly(), rad = autoRot() * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad);
+    var Q = P.map(function (p) { return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c]; });   // as drawn on the order form (y down)
+    var minX = Math.min.apply(null, Q.map(function (q) { return q[0]; })), maxY = Math.max.apply(null, Q.map(function (q) { return q[1]; }));
+    var n = Q.length, start = 0;
+    if (state.shape !== "custom") {   // start at the corner on the origin
+      var best = Infinity;
+      Q.forEach(function (q, i) { var dd = (q[0] - minX) + (maxY - q[1]); if (dd < best - 1e-9) { best = dd; start = i; } });
+    }
+    var rows = [];
+    for (var j = 0; j < n; j++) {
+      var i = (start + j) % n, a = Q[i], b = Q[(i + 1) % n], dx = b[0] - a[0], dyDown = b[1] - a[1];
+      var ang = Math.atan2(dyDown, dx) * 180 / Math.PI; if (ang <= -180 + 1e-9) ang += 360;
+      rows.push({
+        name: state.shape === "custom" ? letter(i) : "P" + (j + 1),
+        next: state.shape === "custom" ? letter((i + 1) % n) : "P" + ((j + 1) % n + 1),
+        x: a[0] - minX, y: maxY - a[1], len: Math.hypot(dx, dyDown), ang: Math.abs(ang) < 1e-9 ? 0 : ang
+      });
+    }
+    return rows;
+  }
+  function aspireHtml() {
+    var R = aspireOutline(), d2 = function (v) { return (Math.round(v * 100) / 100).toFixed(2); };
+    return '<h3 style="margin-top:6px">Outline for Aspire <small>from the red L, X right, Y up</small></h3>' +
+      '<div class="tablewrap"><table class="form-table aspire"><thead><tr><th>Corner</th><td>X</td><td>Y</td><td>Side</td><td>L</td><td>A (line direction)</td></tr></thead><tbody>' +
+      R.map(function (r) { return "<tr><th>" + r.name + "</th><td>" + n3(Math.round(r.x * 1000) / 1000) + "</td><td>" + n3(Math.round(r.y * 1000) / 1000) + "</td><td>" + r.name + "\u2013" + r.next + "</td><td>" + n3(Math.round(r.len * 1000) / 1000) + "</td><td>" + d2(r.ang) + "\u00b0</td></tr>"; }).join("") +
+      "</tbody></table></div>";
   }
   function renderOrderForm() {
     var today = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
