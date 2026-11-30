@@ -267,7 +267,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     shipping: {
       recommendOver: 72,      // PLACEHOLDER: suggest a shipping cut when the longest side is over this
       machine: { short: 85, long: 144 }, // CNC bed (KBRS). Pans can be rotated: fits if short side <= 85 and long side <= 144.
-                              // A pan that doesn't fit is split evenly in two, with no 1/2" added.
+                              // A pan that doesn't fit is TILED in Aspire: two even pieces, no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
       minPiece: 12,           // PLACEHOLDER: shortest piece either side of a cut
       drainClear: 2           // PLACEHOLDER: cut must stay this far from the drain edge
@@ -411,7 +411,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var sp = splitAxis(); ax = res.axis = sp.axis;
       var hw = ax === "w" ? bw / 2 : bw, hd = ax === "d" ? bd / 2 : bd;
       res.pieces = 2; res.pieceW = hw; res.pieceD = hd;
-      res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece: split the " + (ax === "w" ? "width" : "depth") + " evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks. No 1/2\u2033 added.";
+      res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece. Tile in Aspire: split the " + (ax === "w" ? "width" : "depth") + " evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks. No 1/2\u2033 added.";
       if (!sp.fits) res.note += " Each half still doesn\u2019t fit the machine; needs review.";
     } else if (state.ship.cut) {
       if (ax === "w") res.blankW += RULES.shipping.cutAllowance; else res.blankD += RULES.shipping.cutAllowance;
@@ -772,7 +772,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       out.push(tag((ex + fx) / 2, (ey + fy) / 2 - 5 * k, "run " + n3(Math.round(tt.run * 1000) / 1000) + "\u2033", 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--warn)" text-anchor="middle"'));
     }
 
-    // shipping cut / machine split line
+    // shipping cut / tiling line
     if (mode === "ship" || mode === "review" || mode === "form") {
       var pr = production(), cutAt = null;
       if (pr.mustSplit) cutAt = state[pr.axis] / 2; else if (state.ship.cut) cutAt = shipPos();
@@ -780,6 +780,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         var ca = 'stroke="var(--bad)" stroke-width="1.75" stroke-dasharray="8 4"';
         if (pr.axis === "w") out.push('<line x1="' + X(cutAt) + '" y1="' + (y0 - 6 * k) + '" x2="' + X(cutAt) + '" y2="' + (yb + 6 * k) + '" ' + ca + "/>");
         else out.push('<line x1="' + (x0 - 6 * k) + '" y1="' + Y(cutAt) + '" x2="' + (xr + 6 * k) + '" y2="' + Y(cutAt) + '" ' + ca + "/>");
+        if (mode === "form" && showInternal) {
+          var lbl = pr.mustSplit ? "tile line" : "shipping cut", la = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--bad)" text-anchor="middle"';
+          out.push(pr.axis === "w" ? tag(X(cutAt), y0 + 12 * k, lbl, la) : tag(x0 + W / 2, Y(cutAt) - 5 * k, lbl, la));
+        }
       }
     }
 
@@ -1299,7 +1303,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.drain === "linear") rows.push(["flat_areas", state.linear.flat.on && flatSidesText() ? n3(state.linear.flat.width) + " along " + flatSidesText() : "none"]);
     rows.push(["curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name + " \u2014 " + curbSides() : "none"]);
     var prd = production();
-    rows.push(["shipping", prd.mustSplit ? "two pieces (machine split)" : state.ship.cut ? "shipping cut at " + n3(shipPos()) + " from " + (prd.axis === "w" ? "left" : "back") : "one piece"]);
+    rows.push(["shipping", prd.mustSplit ? "two pieces (tiled in Aspire)" : state.ship.cut ? "shipping cut at " + n3(shipPos()) + " from " + (prd.axis === "w" ? "left" : "back") : "one piece"]);
     rows.push(["blank_size_in", n3(prd.blankW) + " x " + n3(prd.blankD)]);
     rows.push(["job_name", state.job || ""]);
     rows.push(["notes", state.notes || ""]);
@@ -1379,7 +1383,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (which.indexOf("ship") > -1) {
       li.push("Shipping cut suggested when a side is over <code>" + fmt(RULES.shipping.recommendOver) + "</code> (placeholder).");
-      li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is split evenly in two, with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
+      li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain (placeholders).");
     }
     if (which.indexOf("curb") > -1) {
