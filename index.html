@@ -695,7 +695,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     // flat spot: a perimeter line on point drains; optional flat areas on linear drains
     var fa = 'fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3" stroke-opacity="0.8"';
-    if (mode !== "size" && state.drain === "point") {
+    if (state.drain === "point") {
       var fs = flatW() * s;
       out.push('<rect x="' + (x0 + fs) + '" y="' + (y0 + fs) + '" width="' + Math.max(0, W - 2 * fs) + '" height="' + Math.max(0, D - 2 * fs) + '" ' + fa + "/>");
     }
@@ -944,7 +944,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     $step.innerHTML =
       '<div><h2>Enter your pan size.</h2><p class="lede">Enter the finished outside size in inches. Drag the handles for a rough size, then type exact numbers. Fractions down to 1/32″ are fine: 59 1/2, 59-1/2 or 59.5.</p></div>' +
       '<div class="work"><div>' + planHtml("plan") +
-        '<p class="hint">Drag the handles. Dragging moves in 1/4″ steps. On a computer, select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+        '<p class="hint">' + (state.drain === "point" ? "The dashed line is the " + fmt(flatW()) + " flat border around the edge. " : "") + 'Drag the handles. Dragging moves in 1/4″ steps. On a computer, select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
         '<div class="fields">' +
           numField("w", "Width", "left to right, along the back wall", state.w) +
           numField("d", "Depth", "back wall to front entry", state.d) +
