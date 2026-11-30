@@ -666,7 +666,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     function Y(y) { return y0 + y * s; }
     var W = state.w * s, D = state.d * s, xr = x0 + W, yb = y0 + D, cx = x0 + W / 2, cy = y0 + D / 2;
     var out = [];
-    var labelA = 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="middle" letter-spacing="1.2"';
     var dimA = 'font-family="var(--font-mono)" font-size="' + 12.5 * k + '" font-weight="500" fill="var(--ink)" text-anchor="middle"';
     var smallDimA = 'font-family="var(--font-mono)" font-size="' + 11 * k + '" fill="var(--accent)" text-anchor="middle"';
 
@@ -674,8 +673,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<marker id="wtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--warn)" stroke-width="1.5"/></marker>' +
       '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker>' +
       '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--curb)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--pan-edge)" stroke-width="1" stroke-opacity="0.35"/></pattern></defs>');
-    out.push('<text x="' + cx + '" y="' + (y0 - 30 * k) + '" ' + labelA + ">BACK WALL</text>");
-    out.push('<text x="' + cx + '" y="' + (yb + (showDims(mode) ? 52 : 36) * k) + '" ' + labelA + ">FRONT / ENTRY</text>");
 
     // overall dimensions
     out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
@@ -719,8 +716,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       // position dims sit outside the pan (bottom and right), with guide lines from the drain center
       if (showDims(mode)) {
         out.push(guide(px, py, px, yb + 16 * k) + guide(px, py, xr + 16 * k, py));
-        out.push(accDim(x0, yb + 16 * k, px, yb + 16 * k, fmt(p.x) + " from left", false));
-        out.push(accDim(xr + 16 * k, y0, xr + 16 * k, py, fmt(p.y) + " from back", true));
+        out.push(accDim(x0, yb + 16 * k, px, yb + 16 * k, fmt(p.x), false));
+        out.push(accDim(xr + 16 * k, y0, xr + 16 * k, py, fmt(p.y), true));
       }
       var grate = state.point.grate === "square"
         ? '<rect x="' + (px - r * 0.55) + '" y="' + (py - r * 0.55) + '" width="' + r * 1.1 + '" height="' + r * 1.1 + '" fill="none" stroke="var(--drain)" stroke-width="1.5"/>'
@@ -746,13 +743,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           var my = ly + lh / 2, by = yb + 16 * k, rx = xr + 16 * k, wy = L.wall === "back" ? y0 : yb;
           out.push(guide(lx, my, lx, by) + guide(lx + lw, my, lx + lw, by) + guide(lx + lw, my, rx, my));
           out.push(accDim(x0, by, lx, by, fmt(st), false));
-          out.push(accDim(lx, by, lx + lw, by, fmt(L.length) + " drain", false));
+          out.push(accDim(lx, by, lx + lw, by, fmt(L.length), false));
           out.push(accDim(rx, wy, rx, my, fmt(L.fromWall), true));
         } else {
           var mx = lx + lw / 2, rx2 = xr + 16 * k, by2 = yb + 16 * k, wx = L.wall === "left" ? x0 : xr;
           out.push(guide(mx, ly, rx2, ly) + guide(mx, ly + lh, rx2, ly + lh) + guide(mx, ly + lh, mx, by2));
           out.push(accDim(rx2, y0, rx2, ly, fmt(st), true));
-          out.push(accDim(rx2, ly, rx2, ly + lh, fmt(L.length) + " drain", true));
+          out.push(accDim(rx2, ly, rx2, ly + lh, fmt(L.length), true));
           out.push(accDim(Math.min(wx, mx), by2, Math.max(wx, mx), by2, fmt(L.fromWall), false));
         }
       }
