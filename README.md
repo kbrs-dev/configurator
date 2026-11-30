@@ -10,9 +10,8 @@ Customer configurator for custom KBRS products. It's built and tested as a stand
 - Step 2: choose the shape (Square / Rectangle works; Neo-angle and Custom shape come in a later build)
 - Step 3: rectangle size, by dragging handles or typing sizes down to 1/32"
 - Step 4: drain details. Point: drain model (KBRS Oatey Drain = T2), grate, location, flat border (1" standard or custom), optional thicker pan. Linear: type, wall, length, distance from wall, position along the wall, optional flat areas
-- Step 5: optional curb (type and sides)
-- Step 6: shipping. Optional shipping cut (suggested for large pans); pans too big for the machine are split automatically
-- Step 7: review with drawing, summary, job name, notes, and the list of specs that will go with the order
+- Step 5: shipping. Optional shipping cut (suggested for large pans); pans too big for the machine are split automatically
+- Step 6: review with drawing, summary, job name, notes, and the list of specs that will go with the order
 
 - **View order form:** a live order form with the drawing, customer notes, and an internal CAD/production section (T2 run, thickness, slope rise, zero plane, cut depths, blank size, pieces)
 
@@ -20,6 +19,7 @@ Customer configurator for custom KBRS products. It's built and tested as a stand
 
 - One product at a time, one step at a time. Each step is approved before the next one starts.
 - Every screen must work on phones as well as desktop.
+- ShowerSlope pans do not get curbs.
 - Standard pans have a fixed drain and are sold as regular products, so this configurator is for custom pans only.
 - Product rules (sizes, limits, options) live in one place: the `RULES` block at the top of the script in `index.html`. Values marked PLACEHOLDER still need KBRS numbers.
 
