@@ -782,7 +782,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function fitView(pad) {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
-    var M = (state.shape === "rect" ? 28 : 0) * k + (state.shape === "custom" ? (showDims(planMode) ? 90 : 72) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
+    var M = (state.shape === "rect" || state.shape === "neo" ? 28 : 0) * k + (state.shape === "custom" ? (showDims(planMode) ? 90 : 72) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
     var sideways = planRot() % 180 !== 0, rw = sideways ? state.d : state.w, rd = sideways ? state.w : state.d;
     var s = pad * Math.min((VB_W - 2 * M) / rw, (VB_H - 2 * M) / rd);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
@@ -827,11 +827,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var isC = state.shape === "custom", dr = (isC ? 40 : 16) * k, ovr = (isC ? 42 : 14) * k;
     // overall dimensions
     out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
-    out.push(dimLine(x0 - ovr, y0, x0 - ovr, yb, fmt(state.d), dimA, true));
+    // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
+    var bRight = state.shape === "neo" && state.neo.corner === "fl", bx0 = bRight ? xr + (showDims(mode) ? 46 : 14) * k : x0 - ovr;
+    out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
     // circled letters name each measurement: A = length, B = width (matching the fields)
-    if (state.shape === "rect") {
+    if (state.shape === "rect" || state.shape === "neo") {
       out.push(dimBadge(cx, y0 - ovr - 26 * k, "A"));
-      out.push(dimBadge(x0 - ovr - 26 * k, cy, "B"));
+      out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k, cy, "B"));
     }
 
 
@@ -862,8 +864,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       // on drawings that also show the drain measurements, the wall lengths sit one row further out so they never overlap
       var wOff = (showDims(mode) ? 46 : 14) * k;
       out.push(dimLine(fl ? X(gc.x) : x0, yb + wOff, fl ? xr : X(state.w - gc.x), yb + wOff, fmt(state.w - gc.x), dimA, false));
-      if (fl) out.push(dimLine(x0 - 34 * k, y0, x0 - 34 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
+      if (fl) out.push(dimLine(x0 - 14 * k, y0, x0 - 14 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
       else out.push(dimLine(xr + wOff, y0, xr + wOff, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
+      // C = straight front wall, D = straight side wall (A and B are the overall length and width)
+      out.push(dimBadge(fl ? (X(gc.x) + xr) / 2 : (x0 + X(state.w - gc.x)) / 2, yb + wOff + 26 * k, "C"));
+      out.push(dimBadge(fl ? x0 - 14 * k - 26 * k : xr + wOff + 26 * k, (y0 + Y(state.d - gc.y)) / 2, "D"));
       // label sits just outside the angled side, far enough out that it clears the line at any rotation
       // the angle is an internal CAD number: only the internal order form drawing shows it
       var lblA = fmt(Math.hypot(gc.x, gc.y)) + (mode === "form" && showInternal ? " \u00b7 " + (Math.round(neoAngle() * 10) / 10) + "\u00b0" : "");
@@ -881,9 +886,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         var txt = fmt(len), la4 = la2.replace('fill="var(--ink-2)"', 'fill="var(--ink)"'), mxs = X((p[0] + q[0]) / 2), mys = Y((p[1] + q[1]) / 2);
         if (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0]) * 1.5) {
           // upright sides: the label runs along the side, so it stays clear of the overall dimension
-          out.push('<g transform="translate(' + (mxs + nx * 13 * k) + " " + mys + ') rotate(-90)">' + tag(0, 3.5 * k, txt, la4) + "</g>");
+          var offV = 13 * k + (len * s < txt.length * 6.4 * k + 34 * k ? 24 * k : 0);   // short side: step out past the corner letters
+          out.push('<g transform="translate(' + (mxs + nx * offV) + " " + mys + ') rotate(-90)">' + tag(0, 3.5 * k, txt, la4) + "</g>");
         } else {
           var offL = 9 * k + Math.abs(nx) * txt.length * 3.2 * k + Math.abs(ny) * 3 * k;
+          if (len * s < txt.length * 6.4 * k + 34 * k) offL += 24 * k;   // short side: step out past the corner letters
           out.push(tag(mxs + nx * offL, mys + ny * offL + 3.5 * k, txt, la4));
         }
       });
@@ -1389,6 +1396,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       });
     }
     if (S === "neo") {
+      [["w", "A"], ["d", "B"], ["nf", "C"], ["ns", "D"]].forEach(function (f) {
+        var lb = document.querySelector('label[for="in-' + f[0] + '"]');
+        if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge" aria-hidden="true">' + f[1] + "</span>");
+      });
       bindSeg("neocorner", function (v) { state.neo.corner = v; renderSize(); refreshLive(); });
       var mL = RULES.size.neoMinLeg;
       bindNum("nf", function () { return state.w - neoCut().x; }, function (v) {
