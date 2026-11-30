@@ -779,7 +779,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function fitView(pad) {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
-    var M = (showDims(planMode) ? 62 : 46) * k + 8;
+    var M = (showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
     var sideways = planRot() % 180 !== 0, rw = sideways ? state.d : state.w, rd = sideways ? state.w : state.d;
     var s = pad * Math.min((VB_W - 2 * M) / rw, (VB_H - 2 * M) / rd);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
@@ -820,6 +820,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>');
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
+    // when the drawing is turned, a small bracket marks the back wall
+    if (planRot()) {
+      var bkY = y0 - 34 * k, bkH = Math.min(W * 0.18, 40 * k), bkOff = planRot() % 180 ? 20 * k : 6 * k;   // level label needs more room when the drawing is sideways
+      out.push('<path d="M' + (cx - bkH) + " " + (bkY + 5 * k) + "V" + bkY + "H" + (cx + bkH) + "V" + (bkY + 5 * k) + '" fill="none" stroke="var(--accent)" stroke-width="1.25"/>');
+      out.push(tag(cx, bkY - bkOff + (planRot() % 180 ? 3.5 * k : 0), "BACK", 'font-family="var(--font-body)" font-size="' + 9.5 * k + '" font-weight="600" letter-spacing="1" fill="var(--accent)" text-anchor="middle"').replace('stroke="var(--pan)"', 'stroke="var(--bg)"'));
+    }
     // overall dimensions
     out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
     out.push(dimLine(x0 - 14 * k, y0, x0 - 14 * k, yb, fmt(state.d), dimA, true));
@@ -849,11 +855,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.shape === "neo" && mode !== "drain") {
       var gc = neoCut(), fl = state.neo.corner === "fl";
       // straight front wall along the bottom, straight side wall up to the angle on that side
-      out.push(dimLine(fl ? X(gc.x) : x0, yb + 14 * k, fl ? xr : X(state.w - gc.x), yb + 14 * k, fmt(state.w - gc.x), dimA, false));
+      // on drawings that also show the drain measurements, the wall lengths sit one row further out so they never overlap
+      var wOff = (showDims(mode) ? 46 : 14) * k;
+      out.push(dimLine(fl ? X(gc.x) : x0, yb + wOff, fl ? xr : X(state.w - gc.x), yb + wOff, fmt(state.w - gc.x), dimA, false));
       if (fl) out.push(dimLine(x0 - 34 * k, y0, x0 - 34 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
-      else out.push(dimLine(xr + 14 * k, y0, xr + 14 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
+      else out.push(dimLine(xr + wOff, y0, xr + wOff, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
       // label sits just inside the angled side, far enough in that it clears the line at any rotation
-      var lblA = fmt(Math.hypot(gc.x, gc.y)) + " \u00b7 " + (Math.round(neoAngle() * 10) / 10) + "\u00b0";
+      // the angle is an internal CAD number: only the internal order form drawing shows it
+      var lblA = fmt(Math.hypot(gc.x, gc.y)) + (mode === "form" && showInternal ? " \u00b7 " + (Math.round(neoAngle() * 10) / 10) + "\u00b0" : "");
       var mxA = fl ? X(gc.x / 2) : X(state.w - gc.x / 2), myA = Y(state.d - gc.y / 2), offA = (lblA.length * 3.1 * k + 6 * k) * 0.75 + 4 * k;
       var nA = Math.hypot(gc.x, gc.y) || 1, inx = (fl ? gc.y : -gc.y) / nA, iny = -gc.x / nA;
       out.push(tag(mxA + inx * offA, myA + iny * offA + 3.5 * k, lblA, 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="middle"'));
@@ -959,17 +968,22 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (state.shape === "rect") {
         out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the width"));
         out.push(edgeHandle("d", x0, yb, xr, yb, "Front side: drag to change the depth"));
+        out.push(edgeHandle("wl", x0, y0, x0, yb, "Left side: drag to change the width"));
+        out.push(edgeHandle("dt", x0, y0, xr, y0, "Back side: drag to change the depth"));
       } else if (state.shape === "neo") {
         var nc = neoCut();
         if (state.neo.corner === "fl") {
           out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the width"));
           out.push(edgeHandle("d", X(nc.x), yb, xr, yb, "Front side: drag to change the depth"));
           out.push(edgeHandle("leg", X(nc.x), yb, x0, Y(state.d - nc.y), "Angled side: drag to make the angle bigger or smaller"));
+          out.push(edgeHandle("wl", x0, y0, x0, Y(state.d - nc.y), "Left side: drag to change the width"));
         } else {
           out.push(edgeHandle("w", xr, y0, xr, Y(state.d - nc.y), "Right side: drag to change the width"));
           out.push(edgeHandle("d", x0, yb, X(state.w - nc.x), yb, "Front side: drag to change the depth"));
           out.push(edgeHandle("leg", xr, Y(state.d - nc.y), X(state.w - nc.x), yb, "Angled side: drag to make the angle bigger or smaller"));
+          out.push(edgeHandle("wl", x0, y0, x0, yb, "Left side: drag to change the width"));
         }
+        out.push(edgeHandle("dt", x0, y0, xr, y0, "Back side: drag to change the depth"));
       } else {
         PP.forEach(function (p, i) {
           var q = PP[(i + 1) % PP.length];
@@ -1072,6 +1086,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return '<g class="drag" tabindex="0" role="slider" aria-label="' + name + '" data-drag="' + kind + '"><circle cx="' + x + '" cy="' + y + '" r="' + 24 * k + '" fill="transparent"/>' + knob + "</g>";
   }
 
+  // Pointer position in drawing units (rotation undone), before any pan offset
+  function rawPt(svg, e) {
+    var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    var host = svg.querySelector("[data-rot]") || svg;
+    return pt.matrixTransform(host.getScreenCTM().inverse());
+  }
   function toPlan(svg, e) {
     var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
     var host = svg.querySelector("[data-rot]") || svg;   // undo the view rotation
@@ -1092,6 +1112,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (kind.charAt(0) === "v") { selV = +kind.slice(1); }
       var orig = kind === "point" ? pointPos() : kind === "linear" ? { s: linStart() } : kind === "leg" ? { gx: neoCut().x, gy: neoCut().y }
         : kind.charAt(0) === "e" ? state.custom.pts.map(function (q) { return [q[0], q[1]]; }) : null;
+      if (kind === "wl" || kind === "dt") orig = { w: state.w, d: state.d, x0: view.x0, y0: view.y0, raw: rawPt(svg, e) };
       drag = { kind: kind, id: e.pointerId, start: start, orig: orig };
       if (kind === "point") { state.point.x = drag.orig.x; state.point.y = drag.orig.y; state.point.centered = false; }
       if (kind === "linear") { state.linear.start = drag.orig.s; state.linear.centered = false; }
@@ -1113,6 +1134,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (kind.charAt(0) === "v") { var vp = state.custom.pts[+kind.slice(1)]; vp[0] = Math.max(0, snap(vp[0] + dx, den)); vp[1] = Math.max(0, snap(vp[1] + dy, den)); return; }
     if (kind === "leg") { var tk = state.neo.corner === "fl" ? (dx - dy) / 2 : -(dx + dy) / 2; setCut(neoCut().x + tk, neoCut().y + tk, den); return; }
     if (kind.charAt(0) === "e") { moveEdge(+kind.slice(1), dx, dy, state.custom.pts, den); return; }
+    if (kind === "wl") { state.w = clamp(snap(state.w - dx, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; return; }
+    if (kind === "dt") { state.d = clamp(snap(state.d - dy, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; return; }
     if (kind === "w" || kind === "wd") { state.w = clamp(snap(state.w + dx, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
     if (kind === "d" || kind === "wd") { state.d = clamp(snap(state.d + dy, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; }
     if (kind === "point") {
@@ -1135,7 +1158,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function finishMove(kind, refocus) {
     syncLocationFields();
-    if (kind === "w" || kind === "d" || kind === "wd" || kind === "leg") { setField("w", state.w); setField("d", state.d); setField("nf", state.w - neoCut().x); setField("ns", state.d - neoCut().y); }
+    if (kind === "w" || kind === "d" || kind === "wd" || kind === "wl" || kind === "dt" || kind === "leg") { setField("w", state.w); setField("d", state.d); setField("nf", state.w - neoCut().x); setField("ns", state.d - neoCut().y); }
     if (kind.charAt(0) === "v") { var cv = state.custom.pts[selV]; if (cv) { setField("vx", cv[0]); setField("vy", cv[1]); } }
     drawPlan(planMode, !!drag);
     refreshLive();
@@ -1158,6 +1181,18 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       setCut(drag.orig.gx + tl, drag.orig.gy + tl, RULES.dragSnap);
     } else if (kind.charAt(0) === "e") {
       moveEdge(+kind.slice(1), p.x - drag.start.x, p.y - drag.start.y, drag.orig, RULES.dragSnap);
+    } else if (kind === "wl" || kind === "dt") {
+      // the left or back side moves; the drawing shifts so the opposite side stays put under the pointer
+      var o = drag.orig, raw = rawPt(svg, e), mv = (kind === "wl" ? raw.x - o.raw.x : raw.y - o.raw.y) / view.s;
+      if (kind === "wl") {
+        state.w = clamp(snap(o.w - mv, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide);
+        if (state.square) state.d = state.w;
+        view.x0 = o.x0 + (o.w - state.w) * view.s;
+      } else {
+        state.d = clamp(snap(o.d - mv, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide);
+        if (state.square) state.w = state.d;
+        view.y0 = o.y0 + (o.d - state.d) * view.s;
+      }
     } else if (kind === "w" || kind === "d" || kind === "wd") {
       // edge handles set the size directly from the pointer
       if (kind !== "d") { state.w = clamp(snap(p.x, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
@@ -1300,7 +1335,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       document.getElementById("area").textContent = (S === "rect" ? "Width × depth · " : "Floor area · ") + (area / 144).toFixed(1) + " sq ft (" + Math.round(area).toLocaleString() + " sq in)";
       if (S === "neo") {
         var gc2 = neoCut();
-        document.getElementById("neoangle").textContent = fmt(Math.hypot(gc2.x, gc2.y)) + " at " + (Math.round(neoAngle() * 10) / 10) + "\u00b0";
+        document.getElementById("neoangle").textContent = fmt(Math.hypot(gc2.x, gc2.y));
       }
       if (S === "custom") {
         var P = poly();
@@ -1506,7 +1541,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       ["Size (W \u00d7 D)", fmt(state.w) + " \u00d7 " + fmt(state.d) + (state.shape === "rect" ? "" : " overall"), true], ["Slope", RULES.slope]];
     if (state.shape === "neo") {
       var gc3 = neoCut();
-      rows.push(["Angled corner", byId(NEO_CORNERS, state.neo.corner).name + ", " + (Math.round(neoAngle() * 10) / 10) + "\u00b0"]);
+      rows.push(["Angled corner", byId(NEO_CORNERS, state.neo.corner).name]);
       rows.push(["Front wall (straight)", fmt(state.w - gc3.x), true]);
       rows.push([(state.neo.corner === "fl" ? "Left" : "Right") + " wall (straight)", fmt(state.d - gc3.y), true]);
       rows.push(["Angled side", fmt(Math.hypot(gc3.x, gc3.y)), true]);
@@ -1557,6 +1592,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var t = t2(), T = RULES.T2;
       rows = [
         ["Drain code", t.code + " (" + byId(RULES.point.models, state.point.model).name + ")"],
+      ].concat(state.shape === "neo" ? [["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]] : []).concat([
         ["Flat spot (perimeter)", n3(t.flat) + "\u2033"],
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033 (outside of drain ring to flat spot line)"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
@@ -1564,7 +1600,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (raised to keep the slope)" : "")],
         ["Drain 1 \u00b7 hole \u00d8" + n3(T.drain1) + "\u2033", "cut depth " + n3(t.holeDepth) + "\u2033"],
         ["Drain 2 \u00b7 recess \u00d8" + n3(T.drain2) + "\u2033", "cut depth " + n3(t.recessDepth) + "\u2033"]
-      ];
+      ]);
       extra = '<table class="form-table"><thead><tr><th>T2 run</th><td>Thickness</td><td>Rise</td><td>Hole / recess cut</td></tr></thead><tbody>' +
         T.table.map(function (r, i) {
           var lo = i ? T.table[i - 1].maxRun : 0, on = r.thickness === t.stdThickness;
@@ -1573,6 +1609,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         }).join("") + "</tbody></table>";
     } else {
       rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"]];
+      if (state.shape === "neo") rows.push(["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]);
     }
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
     rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
