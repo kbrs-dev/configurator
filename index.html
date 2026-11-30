@@ -679,7 +679,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push(dimLine(x0 - 14 * k, y0, x0 - 14 * k, yb, fmt(state.d), dimA, true));
 
     // pan
-    out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + D + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="' + 2 + '"/>');
+    out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + D + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="1.5"/>');
 
     // curb bands
     if (state.curb.on && (mode === "curb" || mode === "ship" || mode === "review" || mode === "form")) {
@@ -691,9 +691,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
 
     // flat spot: a perimeter line on point drains; optional flat areas on linear drains
-    var fa = 'fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3" stroke-opacity="0.8"';
+    var fa = 'fill="none" stroke="var(--accent)" stroke-width="0.6" stroke-dasharray="3 2"';
     if (state.drain === "point") {
-      var fs = flatW() * s;
+      // drawn at least 3px in from the edge so it stays visible on very large pans
+      var fs = Math.max(flatW() * s, 3 * k);
       out.push('<rect x="' + (x0 + fs) + '" y="' + (y0 + fs) + '" width="' + Math.max(0, W - 2 * fs) + '" height="' + Math.max(0, D - 2 * fs) + '" ' + fa + "/>");
     }
     if (mode !== "size" && state.drain === "linear" && state.linear.flat.on) {
@@ -709,7 +710,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var p = pointPos(), px = X(p.x), py = Y(p.y), r = Math.max(RULES.point.outerDia / 2 * s, 7 * k), bad = pointProblems().length > 0;
       var slopeA = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"';
       // slope sweeps from the flat spot line to the drain
-      var fi = flatW() * s;
+      var fi = Math.max(flatW() * s, 3 * k);
       [[x0 + fi, y0 + fi], [xr - fi, y0 + fi], [x0 + fi, yb - fi], [xr - fi, yb - fi]].forEach(function (c) {
         out.push('<line x1="' + c[0] + '" y1="' + c[1] + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
       });
