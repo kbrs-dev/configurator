@@ -38,6 +38,7 @@
   --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
@@ -54,7 +55,7 @@ p { margin: 0; }
 .version { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
 
 /* Step rail */
-.rail { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.rail { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .rail li { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
 .rail li::before { content: ""; height: 4px; border-radius: 2px; background: var(--line); }
 .rail li.done::before { background: var(--accent); opacity: 0.45; }
@@ -116,7 +117,7 @@ p { margin: 0; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .readout { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 2px; }
-.readout .big { font-family: var(--font-mono); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.readout .big { font-family: var(--font-mono); font-size: clamp(16px, 2.2vw, 20px); font-weight: 500; font-variant-numeric: tabular-nums; }
 .readout .small { font-size: 13px; color: var(--ink-2); }
 .alert { padding: 12px 14px; border-radius: 8px; font-size: 14px; background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); }
 .alert strong { color: var(--warn); }
@@ -151,16 +152,56 @@ details.rules code { font-family: var(--font-mono); }
 .btn:focus-visible, .choice:focus-visible, .step-btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .linkish { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 @media (max-width: 480px) { .btn { padding: 0 14px; } .chosen { display: none; } .actions .inner { justify-content: space-between; } }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.version { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.subgroup { display: flex; flex-direction: column; gap: 12px; padding-left: 12px; border-left: 2px solid var(--line); }
+details.more { border-top: 1px solid var(--line); padding-top: 10px; }
+details.more summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 36px; display: flex; align-items: center; }
+details.more > div { display: flex; flex-direction: column; gap: 14px; padding-top: 8px; }
+
+/* Order form sheet */
+.sheet-wrap { position: fixed; inset: 0; z-index: 20; background: color-mix(in srgb, var(--ink) 45%, transparent); display: flex; justify-content: center; align-items: flex-start; overflow-y: auto; padding: calc(env(safe-area-inset-top, 0px) + 16px) max(12px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(12px, env(safe-area-inset-left, 0px)); }
+.sheet { background: var(--surface); color: var(--ink); width: 100%; max-width: 860px; border-radius: 10px; border: 1px solid var(--line); }
+.sheet-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; z-index: 1; }
+.sheet-bar strong { flex: 1; font-family: var(--font-display); font-size: 1.2rem; }
+.sheet-bar .check { min-height: 36px; font-size: 13px; }
+.sheet-body { padding: clamp(16px, 4vw, 32px); display: flex; flex-direction: column; gap: 22px; }
+.form-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-bottom: 2px solid var(--ink); padding-bottom: 12px; }
+.form-head h3 { font-size: 1.5rem; }
+.form-head .meta { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-2); text-align: right; }
+.form-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 700px) { .form-grid { grid-template-columns: minmax(0, 1fr); } .form-head .meta { text-align: left; } }
+.form-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.form-table th { text-align: left; font-weight: 500; color: var(--ink-2); padding: 7px 10px 7px 0; vertical-align: top; width: 40%; border-top: 1px solid var(--line); }
+.form-table td { padding: 7px 0; font-weight: 600; border-top: 1px solid var(--line); vertical-align: top; }
+.form-table td.num, .internal td { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.form-notes { margin: 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.internal { border: 1.5px dashed var(--warn); border-radius: 10px; padding: 16px; background: var(--warn-soft); display: flex; flex-direction: column; gap: 12px; }
+.internal h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.internal h3 small { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--warn); }
+.internal .form-table th, .internal .form-table td { border-top-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.form-drawing { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.form-drawing svg { display: block; width: 100%; height: auto; }
 </style>
 
 <div class="wrap">
   <div class="topbar">
     <h1>KBRS ShowerSlope · Custom pan</h1>
-    <span class="version">Prototype v0.2 <button class="linkish" id="reset" type="button">Start over</button></span>
+    <span class="version"><button class="btn small" id="formbtn" type="button" hidden>View order form</button> Prototype v0.3 <button class="linkish" id="reset" type="button">Start over</button></span>
   </div>
   <ol class="rail" id="rail" aria-label="Steps"></ol>
   <p class="stepcount" id="stepcount"></p>
   <main id="step" class="panel"></main>
+</div>
+<div class="sheet-wrap" id="sheetwrap" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheettitle">
+    <div class="sheet-bar">
+      <strong id="sheettitle">Order form</strong>
+      <label class="check"><input type="checkbox" id="showinternal" checked> Show internal CAD section</label>
+      <button class="btn small" id="closesheet" type="button">Close</button>
+    </div>
+    <div id="sheetbody" class="sheet-body"></div>
+  </div>
 </div>
 <div class="actions">
   <div class="inner">
@@ -190,12 +231,44 @@ details.rules code { font-family: var(--font-mono); }
       maxArea: 14000          // self-serve limit in sq in (earlier configurator)
     },
     point: {
+      // Customer sees the model name; CAD sees the internal code
+      models: [
+        { id: "oatey", name: "KBRS Oatey Drain", code: "T2" }
+      ],
       grates: [
         { id: "round", name: "Round grate" },
         { id: "square", name: "Square grate" }
       ],
-      outerDia: 6.75,         // outside of drain (Pan Designer)
+      outerDia: 6.75,         // Drain 2 (recess) diameter, T2
       minEdgeToWall: 2        // PLACEHOLDER: drain edge to wall, past the flat spot
+    },
+    // Internal CAD rules for T2 drains on ShowerSlope (from KBRS)
+    T2: {
+      drain1: 4.25,           // drain hole diameter
+      drain2: 6.75,           // recessed area around the drain
+      zeroPlane: 1.0625,      // standard zero plane height
+      // run = outside of the drain ring to the inside of the flat spot line, longest distance
+      table: [
+        { maxRun: 57, thickness: 2, rise: 0.9375 },
+        { maxRun: 80, thickness: 2.5, rise: 1.4375 },
+        { maxRun: 104, thickness: 3, rise: 1.9375 },
+        { maxRun: Infinity, thickness: 3.5, rise: 2.4375 }
+      ],
+      holeCut: 0.005,         // drain hole cut depth = thickness + 0.005
+      recessCut: -0.2         // drain recess cut depth = thickness − 0.2
+    },
+    flatSpot: {
+      standard: 1,            // perimeter flat spot on custom ShowerSlope point drains
+      min: 0.5,               // PLACEHOLDER
+      max: 6                  // PLACEHOLDER
+    },
+    blankOversize: 1,         // every base is cut 1" bigger, then trimmed clean (internal only)
+    shipping: {
+      recommendOver: 72,      // PLACEHOLDER: suggest a shipping cut when the longest side is over this
+      machine: { a: 48, b: 96 }, // PLACEHOLDER: largest blank the CNC takes in one piece
+      cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
+      minPiece: 12,           // PLACEHOLDER: shortest piece either side of a cut
+      drainClear: 2           // PLACEHOLDER: cut must stay this far from the drain edge
     },
     linear: {
       types: [
@@ -207,7 +280,8 @@ details.rules code { font-family: var(--font-mono); }
       width: 2.5,             // PLACEHOLDER: drawn width of the drain on the plan
       endGap: 1,              // PLACEHOLDER: clearance from drain end to a side wall (flat spot)
       minFromWall: 2,         // PLACEHOLDER: wall to drain centerline
-      defaultFromWall: 3      // PLACEHOLDER
+      defaultFromWall: 3,     // PLACEHOLDER
+      flatDefault: 1          // PLACEHOLDER: width of an optional flat area (no perimeter flat spot on linears)
     },
     curb: {
       types: [
@@ -224,8 +298,10 @@ details.rules code { font-family: var(--font-mono); }
     { id: "size", label: "Size" },
     { id: "location", label: "Drain details" },
     { id: "curb", label: "Curb" },
+    { id: "ship", label: "Shipping" },
     { id: "review", label: "Review" }
   ];
+  function stepIndex(id) { for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return i; return 0; }
 
   var DRAINS = [
     { id: "point", name: "ShowerSlope Point Drain", desc: "A single round or square drain, placed where you need it." },
@@ -248,9 +324,11 @@ details.rules code { font-family: var(--font-mono); }
   function fresh() {
     return {
       step: 0, drain: null, shape: null, w: 60, d: 36, square: false,
-      point: { grate: "round", centered: true, x: 30, y: 18 },
-      linear: { type: "flanged", length: 48, other: false, wall: "back", fromWall: RULES.linear.defaultFromWall, centered: true, start: 6 },
+      point: { model: "oatey", grate: "round", centered: true, x: 30, y: 18, flatCustom: false, flat: RULES.flatSpot.standard, thickness: "auto" },
+      linear: { type: "flanged", length: 48, other: false, wall: "back", fromWall: RULES.linear.defaultFromWall, centered: true, start: 6,
+                flat: { on: false, width: RULES.linear.flatDefault, sides: { back: false, front: false, left: false, right: false } } },
       curb: { on: false, type: "standard", sides: { front: true, back: false, left: false, right: false } },
+      ship: { cut: false, centered: true, pos: 0 },
       job: "", notes: ""
     };
   }
@@ -292,7 +370,47 @@ details.rules code { font-family: var(--font-mono); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   /* ---------- Derived geometry ---------- */
-  function pointMin() { return RULES.point.outerDia / 2 + RULES.point.minEdgeToWall; }
+  function flatW() { return state.point.flatCustom ? state.point.flat : RULES.flatSpot.standard; }
+  function pointMin() { return RULES.point.outerDia / 2 + Math.max(RULES.point.minEdgeToWall, flatW() + 0.5); }
+
+  /* ---------- T2 internal CAD numbers ---------- */
+  function t2() {
+    var T = RULES.T2, p = pointPos(), f = flatW(), r2 = T.drain2 / 2;
+    var corners = [[f, f], [state.w - f, f], [f, state.d - f], [state.w - f, state.d - f]], far = corners[0], best = -1;
+    corners.forEach(function (c) { var dd = Math.hypot(c[0] - p.x, c[1] - p.y); if (dd > best) { best = dd; far = c; } });
+    var run = best - r2, row = T.table[0];
+    for (var i = 0; i < T.table.length; i++) { if (run <= T.table[i].maxRun) { row = T.table[i]; break; } }
+    var req = state.point.thickness === "auto" ? row.thickness : Math.max(row.thickness, +state.point.thickness);
+    return {
+      code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f,
+      stdThickness: row.thickness, thickness: req, custom: req !== row.thickness, rise: row.rise,
+      zeroPlane: req - row.rise, holeDepth: req + T.holeCut, recessDepth: req + T.recessCut
+    };
+  }
+  function n3(v) { return (Math.round(v * 10000) / 10000).toString(); }
+
+  /* ---------- Shipping / machine (internal) ---------- */
+  function longAxis() { return state.w >= state.d ? "w" : "d"; }   // a shipping cut splits the long side
+  function blankFits(a, b) { var M = RULES.shipping.machine; return (a <= M.a && b <= M.b) || (a <= M.b && b <= M.a); }
+  function production() {
+    var o = RULES.blankOversize, bw = state.w + o, bd = state.d + o, ax = longAxis();
+    var oneFits = blankFits(bw, bd);
+    var res = { blankW: bw, blankD: bd, axis: ax, mustSplit: !oneFits, pieces: 1, note: "" };
+    if (!oneFits) {
+      var hw = ax === "w" ? bw / 2 : bw, hd = ax === "d" ? bd / 2 : bd;
+      res.pieces = 2; res.pieceW = hw; res.pieceD = hd;
+      res.note = "Too big for the machine in one piece: split evenly into two " + n3(hw) + " × " + n3(hd) + " blanks. No 1/2″ added.";
+      res.splitFits = blankFits(hw, hd);
+      if (!res.splitFits) res.note += " Each half is still too big for the machine; needs review.";
+    } else if (state.ship.cut) {
+      if (ax === "w") res.blankW += RULES.shipping.cutAllowance; else res.blankD += RULES.shipping.cutAllowance;
+      res.pieces = 2;
+      res.note = "Shipping cut " + fmt(shipPos()) + " from the " + (ax === "w" ? "left" : "back") + " wall. 1/2″ added to the " + (ax === "w" ? "width" : "depth") + " of the drawing.";
+    }
+    return res;
+  }
+  function shipRecommended() { return Math.max(state.w, state.d) > RULES.shipping.recommendOver; }
+  function shipPos() { var L = state[longAxis()]; return state.ship.centered ? L / 2 : state.ship.pos; }
   function pointPos() {
     return state.point.centered ? { x: state.w / 2, y: state.d / 2 } : { x: state.point.x, y: state.point.y };
   }
@@ -349,7 +467,21 @@ details.rules code { font-family: var(--font-mono); }
     var any = Object.keys(c.sides).some(function (k) { return c.sides[k]; });
     return any ? [] : ["Pick at least one side for the curb, or choose No curb."];
   }
+  function shipProblems() {
+    if (!state.ship.cut || production().mustSplit) return [];
+    var p = [], ax = longAxis(), L = state[ax], c = shipPos(), m = RULES.shipping.minPiece;
+    if (c < m - 1e-9 || L - c < m - 1e-9) p.push("Each piece must be at least " + fmt(m) + " long. Keep the cut between " + fmt(m) + " and " + fmt(L - m) + ".");
+    if (state.drain === "point") {
+      var d = pointPos(), dc = ax === "w" ? d.x : d.y, gap = RULES.point.outerDia / 2 + RULES.shipping.drainClear;
+      if (Math.abs(dc - c) < gap) p.push("<strong>The cut runs through the drain.</strong> Keep it at least " + fmt(gap) + " from the drain center.");
+    } else {
+      var R = linRect(), lo = ax === "w" ? R.x : R.y, hi = lo + (ax === "w" ? R.w : R.h);
+      if (c > lo - RULES.shipping.drainClear && c < hi + RULES.shipping.drainClear) p.push("<strong>The cut runs through the drain.</strong> Move the cut past the end of the drain.");
+    }
+    return p;
+  }
   function stepProblems(id) {
+    if (id === "ship") return shipProblems().concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted field."] : []);
     if (id === "drain") return state.drain ? [] : ["Choose a drain."];
     if (id === "shape") return state.shape === "rect" ? [] : ["Choose a shape."];
     if (id === "size") return sizeProblems().concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted size."] : []);
@@ -358,9 +490,10 @@ details.rules code { font-family: var(--font-mono); }
     return [];
   }
   function allValid() {
-    return ["drain", "shape", "size", "location", "curb"].every(function (id) {
+    return ["drain", "shape", "size", "location", "curb", "ship"].every(function (id) {
       if (id === "size") return !sizeProblems().length;
       if (id === "location") return !(state.drain === "point" ? pointProblems() : linearProblems()).length;
+      if (id === "ship") return !shipProblems().length;
       return !stepProblems(id).length;
     });
   }
@@ -368,6 +501,7 @@ details.rules code { font-family: var(--font-mono); }
   /* ---------- Shell ---------- */
   var $step = document.getElementById("step"), $rail = document.getElementById("rail"), $count = document.getElementById("stepcount");
   var $back = document.getElementById("back"), $next = document.getElementById("next"), $chosen = document.getElementById("chosen");
+  var $form = document.getElementById("formbtn"), $sheet = document.getElementById("sheetwrap"), $sheetBody = document.getElementById("sheetbody");
 
   function renderRail() {
     $rail.innerHTML = STEPS.map(function (s, i) {
@@ -389,7 +523,8 @@ details.rules code { font-family: var(--font-mono); }
     var id = STEPS[state.step].id;
     $back.disabled = state.step === 0;
     $next.hidden = id === "review";
-    var nextLabel = { drain: "Next: shape", shape: "Next: size", size: "Next: drain details", location: "Next: curb", curb: "Review" };
+    var nextLabel = { drain: "Next: shape", shape: "Next: size", size: "Next: drain details", location: "Next: curb", curb: "Next: shipping", ship: "Review" };
+    $form.hidden = state.step < 2;
     $next.textContent = nextLabel[id] || "Next";
     $next.disabled = stepProblems(id).length > 0;
     $chosen.textContent = summaryBits();
@@ -403,7 +538,7 @@ details.rules code { font-family: var(--font-mono); }
     // Can't land on a later step if an earlier one isn't finished
     if (state.step > 0 && !state.drain) return go(0);
     if (state.step > 1 && state.shape !== "rect") return go(1);
-    ({ drain: renderDrain, shape: renderShape, size: renderSize, location: renderLocation, curb: renderCurb, review: renderReview })[id]();
+    ({ drain: renderDrain, shape: renderShape, size: renderSize, location: renderLocation, curb: renderCurb, ship: renderShip, review: renderReview })[id]();
     renderActions();
   }
 
@@ -491,7 +626,7 @@ details.rules code { font-family: var(--font-mono); }
 
   function fitView(pad) {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
-    var M = (planMode === "drain" || planMode === "review" ? 62 : 46) * k + 8;
+    var M = (showDims(planMode) ? 62 : 46) * k + 8;
     var s = pad * Math.min((VB_W - 2 * M) / state.w, (VB_H - 2 * M) / state.d);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
   }
@@ -507,9 +642,12 @@ details.rules code { font-family: var(--font-mono); }
     return '<div class="stage sticky"><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>';
   }
 
-  function drawPlan(mode, keepView) {
-    var svg = document.getElementById("plan");
+  function drawPlan(mode, keepView, targetId) {
+    var svg = document.getElementById(targetId || "plan");
     if (!svg) return;
+    // The order form draws into its own svg without disturbing the step's drawing
+    var saved = targetId ? { view: view, k: k, planMode: planMode, vbh: VB_H } : null;
+    if (targetId) keepView = false;
     planMode = mode;
     measureK(svg);
     if (!keepView || !view) view = fitView(mode === "size" ? 0.8 : 0.95);
@@ -523,10 +661,11 @@ details.rules code { font-family: var(--font-mono); }
     var smallDimA = 'font-family="var(--font-mono)" font-size="' + 11 * k + '" fill="var(--accent)" text-anchor="middle"';
 
     out.push('<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker>' +
+      '<marker id="wtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--warn)" stroke-width="1.5"/></marker>' +
       '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker>' +
       '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--curb)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--pan-edge)" stroke-width="1" stroke-opacity="0.35"/></pattern></defs>');
     out.push('<text x="' + cx + '" y="' + (y0 - 30 * k) + '" ' + labelA + ">BACK WALL</text>");
-    out.push('<text x="' + cx + '" y="' + (yb + (mode === "drain" || mode === "review" ? 52 : 36) * k) + '" ' + labelA + ">FRONT / ENTRY</text>");
+    out.push('<text x="' + cx + '" y="' + (yb + (showDims(mode) ? 52 : 36) * k) + '" ' + labelA + ">FRONT / ENTRY</text>");
 
     // overall dimensions
     out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
@@ -536,7 +675,7 @@ details.rules code { font-family: var(--font-mono); }
     out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + D + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="' + 2 + '"/>');
 
     // curb bands
-    if (state.curb.on && (mode === "curb" || mode === "review")) {
+    if (state.curb.on && (mode === "curb" || mode === "ship" || mode === "review" || mode === "form")) {
       var cw = RULES.curb.drawWidth * s, sd = state.curb.sides;
       if (sd.back) out.push(band(x0, y0, W, cw));
       if (sd.front) out.push(band(x0, yb - cw, W, cw));
@@ -544,13 +683,31 @@ details.rules code { font-family: var(--font-mono); }
       if (sd.right) out.push(band(xr - cw, y0, cw, D));
     }
 
+    // flat spot: a perimeter line on point drains; optional flat areas on linear drains
+    var fa = 'fill="none" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3" stroke-opacity="0.8"';
+    if (mode !== "size" && state.drain === "point") {
+      var fs = flatW() * s;
+      out.push('<rect x="' + (x0 + fs) + '" y="' + (y0 + fs) + '" width="' + Math.max(0, W - 2 * fs) + '" height="' + Math.max(0, D - 2 * fs) + '" ' + fa + "/>");
+    }
+    if (mode !== "size" && state.drain === "linear" && state.linear.flat.on) {
+      var lf = state.linear.flat, lfw = lf.width * s, fz = 'fill="var(--accent)" fill-opacity="0.12" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3"';
+      if (lf.sides.back) out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + lfw + '" ' + fz + "/>");
+      if (lf.sides.front) out.push('<rect x="' + x0 + '" y="' + (yb - lfw) + '" width="' + W + '" height="' + lfw + '" ' + fz + "/>");
+      if (lf.sides.left) out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + lfw + '" height="' + D + '" ' + fz + "/>");
+      if (lf.sides.right) out.push('<rect x="' + (xr - lfw) + '" y="' + y0 + '" width="' + lfw + '" height="' + D + '" ' + fz + "/>");
+    }
+
     // drain + slope lines
     if (mode !== "size" && state.drain === "point") {
       var p = pointPos(), px = X(p.x), py = Y(p.y), r = Math.max(RULES.point.outerDia / 2 * s, 7 * k), bad = pointProblems().length > 0;
       var slopeA = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"';
-      out.push('<line x1="' + x0 + '" y1="' + y0 + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + xr + '" y1="' + y0 + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + x0 + '" y1="' + yb + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + xr + '" y1="' + yb + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
+      // slope sweeps from the flat spot line to the drain
+      var fi = flatW() * s;
+      [[x0 + fi, y0 + fi], [xr - fi, y0 + fi], [x0 + fi, yb - fi], [xr - fi, yb - fi]].forEach(function (c) {
+        out.push('<line x1="' + c[0] + '" y1="' + c[1] + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
+      });
       // position dims sit outside the pan (bottom and right), with guide lines from the drain center
-      if (mode === "drain" || mode === "review") {
+      if (showDims(mode)) {
         out.push(guide(px, py, px, yb + 16 * k) + guide(px, py, xr + 16 * k, py));
         out.push(accDim(x0, yb + 16 * k, px, yb + 16 * k, fmt(p.x) + " from left", false));
         out.push(accDim(xr + 16 * k, y0, xr + 16 * k, py, fmt(p.y) + " from back", true));
@@ -573,7 +730,7 @@ details.rules code { font-family: var(--font-mono); }
       if (L.wall === "left") out.push(slopeLines([[xr, y0], [xr, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
       if (L.wall === "right") out.push(slopeLines([[x0, y0], [x0, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
       // drain dims sit outside the pan: position + length chained along one edge, wall offset along the other
-      if (mode === "drain" || mode === "review") {
+      if (showDims(mode)) {
         var st = linStart();
         if (L.wall === "back" || L.wall === "front") {
           var my = ly + lh / 2, by = yb + 16 * k, rx = xr + 16 * k, wy = L.wall === "back" ? y0 : yb;
@@ -596,14 +753,36 @@ details.rules code { font-family: var(--font-mono); }
       } else out.push(bar);
     }
 
+    // order form (internal): both drain rings and the longest slope run
+    if (mode === "form" && state.drain === "point" && showInternal) {
+      var tt = t2(), pp = pointPos(), fx = X(tt.far[0]), fy = Y(tt.far[1]), qx = X(pp.x), qy = Y(pp.y);
+      var ang = Math.atan2(fy - qy, fx - qx), r2 = RULES.T2.drain2 / 2 * s, ex = qx + Math.cos(ang) * r2, ey = qy + Math.sin(ang) * r2;
+      out.push('<circle cx="' + qx + '" cy="' + qy + '" r="' + RULES.T2.drain1 / 2 * s + '" fill="none" stroke="var(--warn)" stroke-width="1"/>');
+      out.push('<line x1="' + ex + '" y1="' + ey + '" x2="' + fx + '" y2="' + fy + '" stroke="var(--warn)" stroke-width="1.25" marker-end="url(#wtick)"/>');
+      out.push(tag((ex + fx) / 2, (ey + fy) / 2 - 5 * k, "run " + n3(Math.round(tt.run * 1000) / 1000) + "\u2033", 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--warn)" text-anchor="middle"'));
+    }
+
+    // shipping cut / machine split line
+    if (mode === "ship" || mode === "review" || mode === "form") {
+      var pr = production(), cutAt = null;
+      if (pr.mustSplit) cutAt = state[pr.axis] / 2; else if (state.ship.cut) cutAt = shipPos();
+      if (cutAt !== null && (pr.mustSplit ? (mode === "form" && showInternal) || mode === "ship" : true)) {
+        var ca = 'stroke="var(--bad)" stroke-width="1.75" stroke-dasharray="8 4"';
+        if (pr.axis === "w") out.push('<line x1="' + X(cutAt) + '" y1="' + (y0 - 6 * k) + '" x2="' + X(cutAt) + '" y2="' + (yb + 6 * k) + '" ' + ca + "/>");
+        else out.push('<line x1="' + (x0 - 6 * k) + '" y1="' + Y(cutAt) + '" x2="' + (xr + 6 * k) + '" y2="' + Y(cutAt) + '" ' + ca + "/>");
+      }
+    }
+
     // size handles
     if (mode === "size") {
       out.push(handle("w", xr, cy, "Width handle") + handle("d", cx, yb, "Depth handle") + handle("wd", xr, yb, "Corner handle"));
     }
 
     svg.innerHTML = out.join("");
+    if (saved) { view = saved.view; k = saved.k; planMode = saved.planMode; VB_H = saved.vbh; return; }
     svg.querySelectorAll(".drag").forEach(bindDrag);
   }
+  function showDims(mode) { return mode === "drain" || mode === "review" || mode === "form"; }
 
   function dimLine(xa, ya, xb, yb2, text, attrs, vertical) {
     var a = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--ink-2)" stroke-width="1" marker-start="url(#tick)" marker-end="url(#tick)"/>';
@@ -785,12 +964,19 @@ details.rules code { font-family: var(--font-mono); }
     if (state.drain === "point") renderPoint(); else renderLinear();
   }
 
+  function thickOptions() {
+    var std = t2().stdThickness;
+    return [{ id: "auto", name: "Standard" }].concat(RULES.T2.table.map(function (r) {
+      return { id: String(r.thickness), name: fmt(r.thickness), disabled: r.thickness <= std };
+    }));
+  }
   function renderPoint() {
     var P = state.point, pos = pointPos();
     $step.innerHTML =
       '<div><h2>Place your drain.</h2><p class="lede">Choose the grate and where the drain sits. Measurements go to the center of the drain.</p></div>' +
       '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it. On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
         '<div class="fields">' +
+          '<div class="group"><span class="label">Drain model</span>' + seg("model", RULES.point.models, P.model) + "</div>" +
           '<div class="group"><span class="label">Grate</span>' + seg("grate", RULES.point.grates, P.grate) + "</div>" +
           '<div class="group"><span class="label">Drain location</span>' + seg("centered", [{ id: "yes", name: "Center of the pan" }, { id: "no", name: "Somewhere else" }], P.centered ? "yes" : "no") + "</div>" +
           '<div id="offsets"' + (P.centered ? " hidden" : "") + ">" +
@@ -798,10 +984,23 @@ details.rules code { font-family: var(--font-mono); }
             numField("py", "From back wall", "to drain center", pos.y) +
           "</div>" +
           '<div class="readout"><span class="small">Drain center</span><span class="big" id="pread"></span></div>' +
+          '<div class="group"><span class="label">Flat border <span class="sub">level strip around the edge, shown dashed on the drawing</span></span>' +
+            seg("flat", [{ id: "std", name: fmt(RULES.flatSpot.standard) + " standard" }, { id: "custom", name: "Custom width" }], P.flatCustom ? "custom" : "std") +
+            '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Flat border width", "", flatW()) + "</div></div>" +
+          '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
+            '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
+            '<p class="hint">We pick the thickness your pan needs. Choose a thicker pan only if your job calls for it.</p></div>' +
+          "</div></details>" +
           '<div id="alerts"></div>' +
         "</div></div>" + rulesBox(["point"]);
 
     bindSeg("grate", function (v) { P.grate = v; renderPoint(); refreshLive(); });
+    bindSeg("model", function (v) { P.model = v; renderPoint(); refreshLive(); });
+    bindSeg("flat", function (v) { P.flatCustom = v === "custom"; if (P.flatCustom && !P.flat) P.flat = RULES.flatSpot.standard; renderPoint(); refreshLive(); });
+    bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
+    bindNum("pf", function () { return flatW(); }, function (v) { P.flat = v; }, function (v) {
+      return v < RULES.flatSpot.min || v > RULES.flatSpot.max ? "Use " + fmt(RULES.flatSpot.min) + " to " + fmt(RULES.flatSpot.max) + "." : "";
+    });
     bindSeg("centered", function (v) {
       var p = pointPos(); P.centered = v === "yes";
       if (!P.centered) { P.x = p.x; P.y = p.y; }
@@ -835,12 +1034,21 @@ details.rules code { font-family: var(--font-mono); }
           numField("lw", "From wall to drain centerline", "", L.fromWall) +
           '<div class="group"><span class="label">Position on the wall</span>' + seg("lcentered", [{ id: "yes", name: "Centered" }, { id: "no", name: "Set distance" }], L.centered ? "yes" : "no") +
             '<div id="lstart"' + (L.centered ? " hidden" : "") + ">" + numField("ls", "From " + endName(L.wall), "to the end of the drain", linStart()) + "</div></div>" +
+          '<div class="group"><span class="label">Flat areas <span class="sub">optional; linear pans have no flat border</span></span>' +
+            seg("lflat", [{ id: "no", name: "None" }, { id: "yes", name: "Add flat areas" }], L.flat.on ? "yes" : "no") +
+            '<div class="subgroup"' + (L.flat.on ? "" : " hidden") + '><div class="checks">' +
+              WALLS.filter(function (w) { return w.id !== L.wall; }).map(function (w) {
+                return '<label class="check"><input type="checkbox" data-lflat="' + w.id + '"' + (L.flat.sides[w.id] ? " checked" : "") + "> Along " + w.name.toLowerCase() + "</label>";
+              }).join("") + "</div>" + numField("lfw", "Flat area width", "", L.flat.width) + "</div></div>" +
           '<div id="alerts"></div>' +
         "</div></div>" + rulesBox(["linear"]);
 
     bindSeg("ltype", function (v) { L.type = v; renderLinear(); refreshLive(); });
+    bindSeg("lflat", function (v) { L.flat.on = v === "yes"; renderLinear(); refreshLive(); });
+    $step.querySelectorAll("[data-lflat]").forEach(function (cb) { cb.addEventListener("change", function () { L.flat.sides[cb.dataset.lflat] = cb.checked; refreshLive(); }); });
+    bindNum("lfw", function () { return L.flat.width; }, function (v) { L.flat.width = v; }, function (v) { return v <= 0 || v > crossLen(L.wall) / 2 ? "Use a width up to " + fmt(crossLen(L.wall) / 2) + "." : ""; });
     bindSeg("wall", function (v) {
-      L.wall = v; L.centered = true;
+      L.wall = v; L.centered = true; L.flat.sides[v] = false;
       var mx = linMaxLen(v);
       if (L.length > mx) { var fit = RULES.linear.lengths.filter(function (n) { return n <= mx; }); L.length = fit.length ? fit[fit.length - 1] : snap(mx, RULES.precision); L.other = !fit.length; }
       renderLinear(); refreshLive();
@@ -923,7 +1131,127 @@ details.rules code { font-family: var(--font-mono); }
   }
 
   /* =====================================================================
-     STEP 6 · Review
+     STEP 6 · Shipping
+     ===================================================================== */
+  function renderShip() {
+    var S = state.ship, pr = production(), ax = longAxis(), wallWord = ax === "w" ? "left wall" : "back wall";
+    var body;
+    if (pr.mustSplit) {
+      body = '<div class="alert">Pans this size are made and shipped in two pieces. KBRS decides where the pieces join and shows it on your drawing for approval.</div>';
+    } else {
+      body = (shipRecommended() ? '<div class="alert"><strong>Shipping cut recommended.</strong> Pans with a side over ' + fmt(RULES.shipping.recommendOver) + " are easier to ship and carry in two pieces.</div>" : "") +
+        '<div class="group">' + seg("shipcut", [{ id: "no", name: "Ship in one piece" }, { id: "yes", name: "Add a shipping cut", desc: "We cut the base in two; you join it on site" }], S.cut ? "yes" : "no") + "</div>" +
+        '<div class="subgroup"' + (S.cut ? "" : " hidden") + ">" +
+          '<div class="group"><span class="label">Where should we cut?</span>' + seg("shippos", [{ id: "yes", name: "Middle of the pan" }, { id: "no", name: "Set distance" }], S.centered ? "yes" : "no") + "</div>" +
+          '<div id="shipposbox"' + (S.centered ? " hidden" : "") + ">" + numField("sc", "From " + wallWord, "to the cut", shipPos()) + "</div>" +
+          '<p class="hint">The cut runs ' + (ax === "w" ? "front to back" : "side to side") + ", across the longer side of the pan. It can\u2019t go through the drain.</p>" +
+        "</div>";
+    }
+    $step.innerHTML =
+      '<div><h2>How should it ship?</h2><p class="lede">Large pans can be cut into two pieces so they\u2019re easier to ship and carry in.</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + "</div>" +
+        '<div class="fields">' + body + '<div id="alerts"></div></div></div>' + rulesBox(["ship"]);
+    bindSeg("shipcut", function (v) { S.cut = v === "yes"; renderShip(); refreshLive(); });
+    bindSeg("shippos", function (v) { var c = shipPos(); S.centered = v === "yes"; if (!S.centered) S.pos = snap(c, RULES.precision); renderShip(); refreshLive(); });
+    bindNum("sc", function () { return shipPos(); }, function (v) { S.centered = false; S.pos = v; }, function (v) {
+      var L = state[ax], m = RULES.shipping.minPiece;
+      return v < m || v > L - m ? "Use " + fmt(m) + " to " + fmt(L - m) + "." : "";
+    });
+    live = function () { drawPlan("ship", false); document.getElementById("alerts").innerHTML = alertsHtml(shipProblems()); };
+    live();
+  }
+
+  /* =====================================================================
+     ORDER FORM — rebuilt from the current choices every time it opens
+     ===================================================================== */
+  var showInternal = true;
+  function customerRows() {
+    var drain = byId(DRAINS, state.drain), rows = [["Product", drain ? drain.name : "\u2014"], ["Shape", "Square / Rectangle"],
+      ["Size (W \u00d7 D)", fmt(state.w) + " \u00d7 " + fmt(state.d), true], ["Slope", RULES.slope]];
+    if (state.drain === "point") {
+      var p = pointPos();
+      rows.push(["Drain model", byId(RULES.point.models, state.point.model).name]);
+      rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
+      rows.push(["Drain center", fmt(p.x) + " from left \u00b7 " + fmt(p.y) + " from back", true]);
+      rows.push(["Flat border", fmt(flatW()) + (state.point.flatCustom ? " (custom)" : " (standard)"), true]);
+      if (state.point.thickness !== "auto") rows.push(["Thickness requested", fmt(+state.point.thickness), true]);
+    } else if (state.drain === "linear") {
+      var L = state.linear;
+      rows.push(["Drain", fmt(L.length) + " " + byId(RULES.linear.types, L.type).name.toLowerCase()]);
+      rows.push(["Runs along", byId(WALLS, L.wall).name]);
+      rows.push(["Centerline from wall", fmt(L.fromWall), true]);
+      rows.push(["Drain end from " + endName(L.wall), fmt(linStart()) + (L.centered ? " (centered)" : ""), true]);
+      rows.push(["Flat areas", L.flat.on && flatSidesText() ? fmt(L.flat.width) + " along " + flatSidesText() : "None"]);
+    }
+    rows.push(["Curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name + " \u2014 " + curbSides() : "None"]);
+    var pr = production();
+    rows.push(["Shipping", pr.mustSplit ? "Two pieces (size)" : state.ship.cut ? "Two pieces, cut " + fmt(shipPos()) + " from " + (pr.axis === "w" ? "left wall" : "back wall") : "One piece"]);
+    if (state.job) rows.push(["Job name / PO", state.job]);
+    return rows;
+  }
+  function flatSidesText() {
+    return WALLS.filter(function (w) { return state.linear.flat.sides[w.id] && w.id !== state.linear.wall; }).map(function (w) { return w.name.toLowerCase(); }).join(", ");
+  }
+  function customerNotes() {
+    var n = ["Pan slopes " + RULES.slope + "."];
+    if (state.drain === "point") {
+      n.push(state.point.flatCustom ? "Custom flat border of " + fmt(flatW()) + " requested (standard is " + fmt(RULES.flatSpot.standard) + ")." : "Includes the standard " + fmt(RULES.flatSpot.standard) + " flat border around the edge.");
+      if (state.point.thickness !== "auto") n.push("Thicker pan requested: " + fmt(+state.point.thickness) + ".");
+    } else {
+      n.push("Linear drain pans have no flat border." + (state.linear.flat.on && flatSidesText() ? " Flat areas requested along the " + flatSidesText() + "." : ""));
+    }
+    var pr = production();
+    if (pr.mustSplit) n.push("This size is made and shipped in two pieces.");
+    else if (state.ship.cut) n.push("Ships in two pieces with a cut " + fmt(shipPos()) + " from the " + (pr.axis === "w" ? "left wall" : "back wall") + ".");
+    else if (shipRecommended()) n.push("A shipping cut is recommended for this size.");
+    if (state.notes) n.push("Customer note: " + esc(state.notes));
+    n.push("KBRS reviews every drawing before production.");
+    return n;
+  }
+  function internalHtml() {
+    var pr = production(), rows = [], extra = "";
+    if (state.drain === "point") {
+      var t = t2(), T = RULES.T2;
+      rows = [
+        ["Drain code", t.code + " (" + byId(RULES.point.models, state.point.model).name + ")"],
+        ["Flat spot (perimeter)", n3(t.flat) + "\u2033"],
+        ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033 (outside of drain ring to flat spot line)"],
+        ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
+        ["Slope rise", n3(t.rise) + "\u2033 (2% nominal)"],
+        ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (raised to keep the slope)" : "")],
+        ["Drain 1 \u00b7 hole \u00d8" + n3(T.drain1) + "\u2033", "cut depth " + n3(t.holeDepth) + "\u2033"],
+        ["Drain 2 \u00b7 recess \u00d8" + n3(T.drain2) + "\u2033", "cut depth " + n3(t.recessDepth) + "\u2033"]
+      ];
+      extra = '<table class="form-table"><thead><tr><th>T2 run</th><td>Thickness</td><td>Rise</td><td>Hole / recess cut</td></tr></thead><tbody>' +
+        T.table.map(function (r, i) {
+          var lo = i ? T.table[i - 1].maxRun : 0, on = r.thickness === t.stdThickness;
+          var label = r.maxRun === Infinity ? "over " + lo + "\u2033" : (i ? "over " + lo + "\u2033 to " : "up to ") + r.maxRun + "\u2033";
+          return '<tr style="' + (on ? "outline:2px solid var(--warn);" : "") + '"><th>' + label + "</th><td>" + n3(r.thickness) + "\u2033</td><td>" + n3(r.rise) + "\u2033</td><td>" + n3(r.thickness + T.holeCut) + " / " + n3(r.thickness + T.recessCut) + "</td></tr>";
+        }).join("") + "</tbody></table>";
+    } else {
+      rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"]];
+    }
+    rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
+    rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
+    return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' +
+      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + "</section>";
+  }
+  function renderOrderForm() {
+    var today = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    $sheetBody.innerHTML =
+      '<div class="form-head"><div><h3>Custom ShowerSlope order</h3><p class="lede">KBRS \u00b7 draft from the online configurator</p></div>' +
+        '<div class="meta">' + today + "<br>" + (state.job ? esc(state.job) : "No job name yet") + "<br>" + (allValid() ? "Ready for review" : "Not finished") + "</div></div>" +
+      '<div class="form-grid"><div class="form-drawing"><svg id="formplan" viewBox="0 0 400 300" role="img" aria-label="Order drawing"></svg></div>' +
+        '<table class="form-table">' + customerRows().map(function (r) { return "<tr><th>" + r[0] + '</th><td class="' + (r[2] ? "num" : "") + '">' + esc(r[1]) + "</td></tr>"; }).join("") + "</table></div>" +
+      '<div><h3>Notes</h3><ul class="form-notes">' + customerNotes().map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></div>" +
+      (showInternal ? internalHtml() : "");
+    drawPlan("form", false, "formplan");
+  }
+  function openForm() { $sheet.hidden = false; renderOrderForm(); document.body.style.overflow = "hidden"; document.getElementById("closesheet").focus(); }
+  function closeForm() { $sheet.hidden = true; document.body.style.overflow = ""; $form.focus(); }
+
+  /* =====================================================================
+     STEP 7 · Review
      ===================================================================== */
   function specs() {
     var drain = byId(DRAINS, state.drain), rows = [
@@ -936,7 +1264,17 @@ details.rules code { font-family: var(--font-mono); }
     ];
     if (state.drain === "point") {
       var p = pointPos();
+      var tt = t2();
+      rows.push(["drain_model", byId(RULES.point.models, state.point.model).name]);
+      rows.push(["drain_code", tt.code]);
       rows.push(["drain_grate", byId(RULES.point.grates, state.point.grate).name]);
+      rows.push(["flat_spot_in", n3(tt.flat)]);
+      rows.push(["thickness_in", n3(tt.thickness) + (tt.custom ? " (requested)" : "")]);
+      rows.push(["longest_run_in", n3(Math.round(tt.run * 1000) / 1000)]);
+      rows.push(["slope_rise_in", n3(tt.rise)]);
+      rows.push(["zero_plane_in", n3(tt.zeroPlane)]);
+      rows.push(["drain1_hole_cut_depth_in", n3(tt.holeDepth)]);
+      rows.push(["drain2_recess_cut_depth_in", n3(tt.recessDepth)]);
       rows.push(["drain_center_from_left_in", fmt(p.x)]);
       rows.push(["drain_center_from_back_in", fmt(p.y)]);
       rows.push(["drain_centered", state.point.centered ? "yes" : "no"]);
@@ -948,7 +1286,11 @@ details.rules code { font-family: var(--font-mono); }
       rows.push(["drain_centerline_from_wall_in", fmt(L.fromWall)]);
       rows.push(["drain_end_from_" + endName(L.wall).replace(" ", "_") + "_in", fmt(linStart())]);
     }
-    rows.push(["curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name + " — " + curbSides() : "none"]);
+    if (state.drain === "linear") rows.push(["flat_areas", state.linear.flat.on && flatSidesText() ? n3(state.linear.flat.width) + " along " + flatSidesText() : "none"]);
+    rows.push(["curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name + " \u2014 " + curbSides() : "none"]);
+    var prd = production();
+    rows.push(["shipping", prd.mustSplit ? "two pieces (machine split)" : state.ship.cut ? "shipping cut at " + n3(shipPos()) + " from " + (prd.axis === "w" ? "left" : "back") : "one piece"]);
+    rows.push(["blank_size_in", n3(prd.blankW) + " x " + n3(prd.blankD)]);
     rows.push(["job_name", state.job || ""]);
     rows.push(["notes", state.notes || ""]);
     return rows;
@@ -961,7 +1303,7 @@ details.rules code { font-family: var(--font-mono); }
     var drain = byId(DRAINS, state.drain), ok = allValid(), drainLine, drainSub;
     if (state.drain === "point") {
       var p = pointPos();
-      drainLine = byId(RULES.point.grates, state.point.grate).name + (state.point.centered ? ", centered" : "");
+      drainLine = byId(RULES.point.models, state.point.model).name + ", " + byId(RULES.point.grates, state.point.grate).name.toLowerCase() + (state.point.centered ? ", centered" : "");
       drainSub = "Center " + fmt(p.x) + " from left wall, " + fmt(p.y) + " from back wall";
     } else {
       var L = state.linear;
@@ -976,20 +1318,24 @@ details.rules code { font-family: var(--font-mono); }
       '<div class="work"><div>' + planHtml("plan") + "</div>" +
         '<div class="fields">' +
           '<dl class="summary">' +
-            row("Product", drain.name, "", 0) +
-            row("Shape", "Square / Rectangle", "", 1) +
-            row("Size", fmt(state.w) + " × " + fmt(state.d), (state.w * state.d / 144).toFixed(1) + " sq ft · slopes " + RULES.slope, 2) +
-            row("Drain", drainLine, drainSub, 3) +
-            row("Curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name : "No curb", state.curb.on ? curbSides() : "", 4) +
+            row("Product", drain.name, "", stepIndex("drain")) +
+            row("Shape", "Square / Rectangle", "", stepIndex("shape")) +
+            row("Size", fmt(state.w) + " \u00d7 " + fmt(state.d), (state.w * state.d / 144).toFixed(1) + " sq ft \u00b7 slopes " + RULES.slope, stepIndex("size")) +
+            row("Drain", drainLine, drainSub, stepIndex("location")) +
+            row(state.drain === "point" ? "Flat border" : "Flat areas", state.drain === "point" ? fmt(flatW()) + (state.point.flatCustom ? " custom" : " standard") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
+            row("Curb", state.curb.on ? byId(RULES.curb.types, state.curb.type).name : "No curb", state.curb.on ? curbSides() : "", stepIndex("curb")) +
+            row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
           '<div class="field"><label for="job">Job name or PO <span class="sub">optional</span></label><input type="text" id="job" maxlength="80" value="' + esc(state.job) + '"></div>' +
           '<div class="field"><label for="notes">Notes for KBRS <span class="sub">optional</span></label><textarea id="notes" maxlength="1000">' + esc(state.notes) + "</textarea></div>" +
+          '<button type="button" class="btn" id="reviewform">View order form</button>' +
           '<button type="button" class="btn primary" disabled>Add to cart</button>' +
           '<p class="hint">Price and Add to cart come when this moves into Shopify.</p>' +
         "</div></div>" +
         '<details class="rules"><summary>What gets sent with the order</summary><div class="tablewrap"><table class="specs"><tbody id="specs"></tbody></table></div></details>';
     $step.querySelectorAll("[data-goto]").forEach(function (b) { b.addEventListener("click", function () { go(+b.dataset.goto); }); });
+    document.getElementById("reviewform").addEventListener("click", openForm);
     document.getElementById("job").addEventListener("input", function (e) { state.job = e.target.value; refreshLive(); });
     document.getElementById("notes").addEventListener("input", function (e) { state.notes = e.target.value; refreshLive(); });
     live = function () {
@@ -1010,13 +1356,20 @@ details.rules code { font-family: var(--font-mono); }
     if (which.indexOf("point") > -1) {
       li.push("Drain outside diameter <code>" + fmt(RULES.point.outerDia) + "</code> (Pan Designer).");
       li.push("Drain edge at least <code>" + fmt(RULES.point.minEdgeToWall) + "</code> from every wall, so the center is at least <code>" + fmt(pointMin()) + "</code> from each wall (placeholder).");
-      li.push("Grate choices: round or square (earlier configurator; models to confirm).");
+      li.push("Grate choices: round or square (earlier configurator; to confirm).");
+      li.push("Flat border <code>" + fmt(RULES.flatSpot.standard) + "</code> standard; custom <code>" + fmt(RULES.flatSpot.min) + "</code> to <code>" + fmt(RULES.flatSpot.max) + "</code> (range is a placeholder).");
+      li.push("Thickness comes from the T2 run table; customers can only request thicker, never thinner.");
     }
     if (which.indexOf("linear") > -1) {
       li.push("Stock lengths <code>" + RULES.linear.lengths.join(", ") + "″</code> (earlier configurator); other lengths <code>" + fmt(RULES.linear.minLength) + "</code> and up (placeholder).");
       li.push("At least <code>" + fmt(RULES.linear.endGap) + "</code> between each drain end and the side walls (placeholder).");
       li.push("Wall to drain centerline at least <code>" + fmt(RULES.linear.minFromWall) + "</code>, default <code>" + fmt(RULES.linear.defaultFromWall) + "</code> (placeholder).");
       li.push("Drain types: flanged and keyhole (from the Pan Designer notes).");
+    }
+    if (which.indexOf("ship") > -1) {
+      li.push("Shipping cut suggested when a side is over <code>" + fmt(RULES.shipping.recommendOver) + "</code> (placeholder).");
+      li.push("Largest blank the machine takes in one piece <code>" + RULES.shipping.machine.a + "\u2033 \u00d7 " + RULES.shipping.machine.b + "\u2033</code> (placeholder). Bigger pans are split evenly with no 1/2\u2033 added.");
+      li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain (placeholders).");
     }
     if (which.indexOf("curb") > -1) {
       li.push("Curb types: standard and hard (earlier configurator). Sizes and which sides are allowed still need confirming.");
@@ -1029,6 +1382,11 @@ details.rules code { font-family: var(--font-mono); }
   $next.addEventListener("click", function () { if (!stepProblems(STEPS[state.step].id).length) go(state.step + 1); });
   $back.addEventListener("click", function () { if (state.step > 0) go(state.step - 1); });
   document.getElementById("reset").addEventListener("click", function () { state = fresh(); save(); render(); });
+  $form.addEventListener("click", openForm);
+  document.getElementById("closesheet").addEventListener("click", closeForm);
+  $sheet.addEventListener("click", function (e) { if (e.target === $sheet) closeForm(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$sheet.hidden) closeForm(); });
+  document.getElementById("showinternal").addEventListener("change", function (e) { showInternal = e.target.checked; renderOrderForm(); });
 
   render();
 })();
