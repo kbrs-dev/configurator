@@ -189,11 +189,16 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 .form-table th { text-align: left; font-weight: 500; color: var(--ink-2); padding: 7px 10px 7px 0; vertical-align: top; width: 40%; border-top: 1px solid var(--line); }
 .form-table td { padding: 7px 0; font-weight: 600; border-top: 1px solid var(--line); vertical-align: top; }
 .form-table td.num, .internal td { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
-.form-notes { margin: 0; padding-left: 18px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.form-notes { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.form-notes strong { color: var(--ink); }
 .internal { border: 1.5px dashed var(--warn); border-radius: 10px; padding: 16px; background: var(--warn-soft); display: flex; flex-direction: column; gap: 12px; }
 .internal h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .internal h3 small { font-family: var(--font-body); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--warn); }
 .internal .form-table th, .internal .form-table td { border-top-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.form-drawing.big { min-height: 45vh; display: flex; align-items: center; }
+.form-drawing.big svg { max-height: 70vh; }
+.internal .form-table { font-size: 12.5px; }
+.internal .form-table th, .internal .form-table td { padding: 5px 10px 5px 0; }
 .form-drawing { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
 .form-drawing svg { display: block; width: 100%; height: auto; }
 </style>
@@ -789,7 +794,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function measureK(svg) {
     var cw = svg.clientWidth || VB_W;
-    k = clamp(VB_W / cw, 0.8, 1.4);
+    k = clamp(VB_W / cw, svg.id === "formplan" ? 0.55 : 0.8, 1.4);
     // phones: a taller drawing so the pan isn't squeezed by the labels around it
     VB_H = cw < 500 ? 360 : 300;
     svg.setAttribute("viewBox", "0 0 " + VB_W + " " + VB_H);
@@ -1651,53 +1656,30 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
      ===================================================================== */
   var showInternal = true;
   function customerRows() {
-    var drain = byId(DRAINS, state.drain), rows = [["Product", drain ? drain.name : "\u2014"], ["Shape", shapeName()],
-      ["Size (L \u00d7 W)", fmt(state.w) + " \u00d7 " + fmt(state.d) + (state.shape === "rect" ? "" : " overall"), true], ["Slope", RULES.slope]];
-    if (state.shape === "neo") {
-      var gc3 = neoCut();
-      rows.push(["Angled corner", byId(NEO_CORNERS, state.neo.corner).name]);
-      rows.push(["Front wall (straight)", fmt(state.w - gc3.x), true]);
-      rows.push([(state.neo.corner === "fl" ? "Left" : "Right") + " wall (straight)", fmt(state.d - gc3.y), true]);
-      rows.push(["Angled side", fmt(Math.hypot(gc3.x, gc3.y)), true]);
-    }
-    if (state.shape === "custom") rows.push(["Sides", poly().map(function (p, i, P) { var q = P[(i + 1) % P.length]; return letter(i) + "\u2013" + letter((i + 1) % P.length) + " " + fmt(Math.hypot(q[0] - p[0], q[1] - p[1])); }).join(", "), true]);
+    var drain = byId(DRAINS, state.drain), rows = [["Product", drain ? drain.name : "\u2014"],
+      ["Size (L \u00d7 W)", fmt(state.w) + " \u00d7 " + fmt(state.d), true]];
     if (state.drain === "point") {
-      var p = pointPos();
       rows.push(["Drain model", byId(RULES.point.models, state.point.model).name]);
       rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
-      rows.push(["Drain center", fmt(p.x) + " from left \u00b7 " + fmt(p.y) + " from back", true]);
-      rows.push(["Flat border", fmt(flatW()) + (state.point.flatCustom ? " (custom)" : " (standard)"), true]);
-      if (state.point.thickness !== "auto") rows.push(["Thickness requested", fmt(+state.point.thickness), true]);
+      rows.push(["Flat spot", fmt(flatW()), true]);
     } else if (state.drain === "linear") {
       var L = state.linear;
       rows.push(["Drain", fmt(L.length) + " " + byId(RULES.linear.types, L.type).name.toLowerCase()]);
-      rows.push(["Runs along", byId(WALLS, L.wall).name]);
-      rows.push(["Centerline from wall", fmt(L.fromWall), true]);
-      rows.push(["Drain end from " + endName(L.wall), fmt(linStart()) + (L.centered ? " (centered)" : ""), true]);
-      rows.push(["Flat areas", L.flat.on && flatSidesText() ? fmt(L.flat.width) + " along " + flatSidesText() : "None"]);
+      if (L.flat.on && flatSidesText()) rows.push(["Flat spot", fmt(L.flat.width) + " along " + flatSidesText(), true]);
     }
-    var pr = production();
-    rows.push(["Shipping", pr.mustSplit ? "Two pieces (size)" : state.ship.cut ? "Two pieces, cut " + fmt(shipPos()) + " from " + (pr.axis === "w" ? "left wall" : "back wall") : "One piece"]);
-    if (state.job) rows.push(["Job name / PO", state.job]);
+    if (state.ship.cut && !production().mustSplit) rows.push(["Cut for shipping", "Yes, " + fmt(shipPos()) + " from the " + (longAxis() === "w" ? "left" : "back"), true]);
     return rows;
   }
   function flatSidesText() {
     return WALLS.filter(function (w) { return state.linear.flat.sides[w.id] && w.id !== state.linear.wall; }).map(function (w) { return w.name.toLowerCase(); }).join(", ");
   }
   function customerNotes() {
-    var n = ["Pan slopes " + RULES.slope + "."];
-    if (state.drain === "point") {
-      n.push(state.point.flatCustom ? "Custom flat border of " + fmt(flatW()) + " requested (standard is " + fmt(RULES.flatSpot.standard) + ")." : "Includes the standard " + fmt(RULES.flatSpot.standard) + " flat border around the edge.");
-      if (state.point.thickness !== "auto") n.push("Thicker pan requested: " + fmt(+state.point.thickness) + ".");
-    } else {
-      n.push("Linear drain pans have no flat border." + (state.linear.flat.on && flatSidesText() ? " Flat areas requested along the " + flatSidesText() + "." : ""));
-    }
-    var pr = production();
-    if (pr.mustSplit) n.push("This size is made and shipped in two pieces.");
-    else if (state.ship.cut) n.push("Ships in two pieces with a cut " + fmt(shipPos()) + " from the " + (pr.axis === "w" ? "left wall" : "back wall") + ".");
-    else if (shipRecommended()) n.push("A shipping cut is recommended for this size.");
+    var n = [
+      "All KBRS shower pans are sloped 1/4\u2033 per foot (2% nominal) to the drain.",
+      "Custom drawings are final and not eligible for refund or exchange once submitted into production.",
+      "Shower pans exceeding 85\u2033 \u00d7 144\u2033 are required to be cut for shipping."
+    ];
     if (state.notes) n.push("Customer note: " + esc(state.notes));
-    n.push("KBRS reviews every drawing before production.");
     return n;
   }
   function internalHtml() {
@@ -1715,18 +1697,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         ["Drain 1 \u00b7 hole \u00d8" + n3(T.drain1) + "\u2033", "cut depth " + n3(t.holeDepth) + "\u2033"],
         ["Drain 2 \u00b7 recess \u00d8" + n3(T.drain2) + "\u2033", "cut depth " + n3(t.recessDepth) + "\u2033"]
       ]);
-      extra = '<table class="form-table"><thead><tr><th>T2 run</th><td>Thickness</td><td>Rise</td><td>Hole / recess cut</td></tr></thead><tbody>' +
-        T.table.map(function (r, i) {
-          var lo = i ? T.table[i - 1].maxRun : 0, on = r.thickness === t.stdThickness;
-          var label = r.maxRun === Infinity ? "over " + lo + "\u2033" : (i ? "over " + lo + "\u2033 to " : "up to ") + r.maxRun + "\u2033";
-          return '<tr style="' + (on ? "outline:2px solid var(--warn);" : "") + '"><th>' + label + "</th><td>" + n3(r.thickness) + "\u2033</td><td>" + n3(r.rise) + "\u2033</td><td>" + n3(r.thickness + T.holeCut) + " / " + n3(r.thickness + T.recessCut) + "</td></tr>";
-        }).join("") + "</tbody></table>";
     } else {
       rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"]];
       if (state.shape === "neo") rows.push(["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]);
     }
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
-    rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
+    if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' +
       '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + "</section>";
   }
@@ -1735,9 +1711,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     $sheetBody.innerHTML =
       '<div class="form-head"><div><h3>Custom ShowerSlope order</h3><p class="lede">KBRS \u00b7 draft from the online configurator</p></div>' +
         '<div class="meta">' + today + "<br>" + (state.job ? esc(state.job) : "No job name yet") + "<br>" + (allValid() ? "Ready for review" : "Not finished") + "</div></div>" +
-      '<div class="form-grid"><div class="form-drawing"><svg id="formplan" viewBox="0 0 400 300" role="img" aria-label="Order drawing"></svg></div>' +
-        '<table class="form-table">' + customerRows().map(function (r) { return "<tr><th>" + r[0] + '</th><td class="' + (r[2] ? "num" : "") + '">' + esc(r[1]) + "</td></tr>"; }).join("") + "</table></div>" +
-      '<div><h3>Notes</h3><ul class="form-notes">' + customerNotes().map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></div>" +
+      '<div class="form-drawing big"><svg id="formplan" viewBox="0 0 400 300" role="img" aria-label="Order drawing"></svg></div>' +
+      '<div class="form-grid">' +
+        '<table class="form-table">' + customerRows().map(function (r) { return "<tr><th>" + r[0] + '</th><td class="' + (r[2] ? "num" : "") + '">' + esc(r[1]) + "</td></tr>"; }).join("") + "</table>" +
+      '<div class="form-notes"><strong>Notes:</strong> ' + customerNotes().join(" ") + "</div></div>" +
       (showInternal ? internalHtml() : "");
     drawPlan("form", false, "formplan");
   }
