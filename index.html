@@ -779,7 +779,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function fitView(pad) {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
-    var M = (showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
+    var M = (state.shape === "custom" ? (showDims(planMode) ? 90 : 72) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
     var sideways = planRot() % 180 !== 0, rw = sideways ? state.d : state.w, rd = sideways ? state.w : state.d;
     var s = pad * Math.min((VB_W - 2 * M) / rw, (VB_H - 2 * M) / rd);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
@@ -820,9 +820,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>');
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
+    // rows outside the pan: custom side labels sit closest, then drain measurements, then the overall size
+    var isC = state.shape === "custom", dr = (isC ? 40 : 16) * k, ovr = (isC ? 42 : 14) * k;
     // overall dimensions
-    out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
-    out.push(dimLine(x0 - 14 * k, y0, x0 - 14 * k, yb, fmt(state.d), dimA, true));
+    out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
+    out.push(dimLine(x0 - ovr, y0, x0 - ovr, yb, fmt(state.d), dimA, true));
 
 
     // pan outline (any shape)
@@ -866,11 +868,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       PP.forEach(function (p, i) {
         var q = PP[(i + 1) % PP.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
         if (len < 0.01) return;
-        // labels sit just inside each side, clear of the + handles and the overall dimensions
-        var nx = -(q[1] - p[1]) / len * sgnA, ny = (q[0] - p[0]) / len * sgnA;   // inward normal
-        var txt = fmt(len), offL = 12 * k + Math.abs(nx) * txt.length * 3.2 * k;
-        out.push(tag(X((p[0] + q[0]) / 2) + nx * offL, Y((p[1] + q[1]) / 2) + ny * offL + 3.5 * k, txt, la2));
+        // each side's length sits just outside it
+        var nx = (q[1] - p[1]) / len * sgnA, ny = -(q[0] - p[0]) / len * sgnA;   // outward normal
+        var txt = fmt(len), offL = 9 * k + Math.abs(nx) * txt.length * 3.2 * k + Math.abs(ny) * 3 * k;
+        out.push(tag(X((p[0] + q[0]) / 2) + nx * offL, Y((p[1] + q[1]) / 2) + ny * offL + 3.5 * k, txt, la2.replace('fill="var(--ink-2)"', 'fill="var(--ink)"')));
       });
+      out.push(cornerMarks(PP, X, Y));
     }
 
     // drain + slope lines
@@ -885,10 +888,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var centerGuides = "";
       if (showDims(mode)) {
         // guide lines are drawn over the drain so they meet at its center
-        centerGuides = guide(px, py, px, yb + 16 * k) + guide(px, py, xr + 16 * k, py) +
+        centerGuides = guide(px, py, px, yb + dr) + guide(px, py, xr + dr, py) +
           '<circle cx="' + px + '" cy="' + py + '" r="' + 1.6 * k + '" fill="var(--accent)"/>';
-        out.push(accDim(x0, yb + 16 * k, px, yb + 16 * k, fmt(p.x), false));
-        out.push(accDim(xr + 16 * k, y0, xr + 16 * k, py, fmt(p.y), true));
+        out.push(accDim(x0, yb + dr, px, yb + dr, fmt(p.x), false));
+        out.push(accDim(xr + dr, y0, xr + dr, py, fmt(p.y), true));
       }
       // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
       var r1 = r * (RULES.T2.drain1 / RULES.T2.drain2);
@@ -913,13 +916,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (showDims(mode)) {
         var st = linStart();
         if (L.wall === "back" || L.wall === "front") {
-          var my = ly + lh / 2, by = yb + 16 * k, rx = xr + 16 * k, wy = L.wall === "back" ? y0 : yb;
+          var my = ly + lh / 2, by = yb + dr, rx = xr + dr, wy = L.wall === "back" ? y0 : yb;
           out.push(guide(lx, my, lx, by) + guide(lx + lw, my, lx + lw, by) + guide(lx + lw, my, rx, my));
           out.push(accDim(x0, by, lx, by, fmt(st), false));
           out.push(accDim(lx, by, lx + lw, by, fmt(L.length), false));
           out.push(accDim(rx, wy, rx, my, fmt(L.fromWall), true));
         } else {
-          var mx = lx + lw / 2, rx2 = xr + 16 * k, by2 = yb + 16 * k, wx = L.wall === "left" ? x0 : xr;
+          var mx = lx + lw / 2, rx2 = xr + dr, by2 = yb + dr, wx = L.wall === "left" ? x0 : xr;
           out.push(guide(mx, ly, rx2, ly) + guide(mx, ly + lh, rx2, ly + lh) + guide(mx, ly + lh, mx, by2));
           out.push(accDim(rx2, y0, rx2, ly, fmt(st), true));
           out.push(accDim(rx2, ly, rx2, ly + lh, fmt(L.length), true));
@@ -984,11 +987,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           out.push(edgeHandle("e" + i, X(p[0]), Y(p[1]), X(q[0]), Y(q[1]), "Side " + letter(i) + "–" + letter((i + 1) % PP.length) + ": drag to move it"));
         });
         var la3 = 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="600" fill="var(--ink)" text-anchor="middle"';
-        var cen = centroid(PP);
+        var CA = cornerAngles(PP);
         PP.forEach(function (p, i) {
-          var vx = X(p[0]), vy = Y(p[1]), dxc = vx - X(cen[0]), dyc = vy - Y(cen[1]), dl = Math.hypot(dxc, dyc) || 1;
+          // corner letters sit just outside the corner, on the line that splits it
+          var c = CA[i], bx = c.u[0] + c.w[0], by = c.u[1] + c.w[1], bl = Math.hypot(bx, by);
+          if (bl < 1e-6) { bx = -c.u[1]; by = c.u[0]; bl = 1; }
+          var dxc = (c.convex ? -bx : bx) / bl, dyc = (c.convex ? -by : by) / bl, dl = 1;
+          var vx = X(p[0]), vy = Y(p[1]);
           out.push(vertexHandle(i, vx, vy, i === selV));
-          out.push(tag(vx + dxc / dl * 16 * k, vy + dyc / dl * 16 * k + 4 * k, letter(i), la3 + (i === selV ? ' fill="var(--accent)"' : "")));
+          out.push(tag(vx + dxc / dl * 17 * k, vy + dyc / dl * 17 * k + 4 * k, letter(i), la3 + (i === selV ? ' fill="var(--accent)"' : "")));
         });
       }
     }
@@ -1030,6 +1037,70 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     });
   }
   function showDims(mode) { return mode === "drain" || mode === "review" || mode === "form"; }
+  // Corner marks on custom outlines: a small square on square corners, an arc and the angle everywhere else
+  function cornerAngles(P) {
+    var n = P.length, sg = polyArea(P) > 0 ? 1 : -1;
+    return P.map(function (v, i) {
+      var a = P[(i - 1 + n) % n], b = P[(i + 1) % n];
+      var ux = a[0] - v[0], uy = a[1] - v[1], wx = b[0] - v[0], wy = b[1] - v[1], lu = Math.hypot(ux, uy) || 1, lw = Math.hypot(wx, wy) || 1;
+      ux /= lu; uy /= lu; wx /= lw; wy /= lw;
+      var between = Math.acos(clamp(ux * wx + uy * wy, -1, 1)) * 180 / Math.PI, convex = (ux * wy - uy * wx) * sg < 0;
+      return { u: [ux, uy], w: [wx, wy], between: between, inside: convex ? between : 360 - between, convex: convex };
+    });
+  }
+  function angleText(a) { var r = Math.round(a * 10) / 10; return (r % 1 ? r.toFixed(1) : String(r)) + "\u00b0"; }
+  function cornerMarks(P, X, Y) {
+    var out = "", A = cornerAngles(P), st = 'fill="none" stroke="var(--ink-2)" stroke-width="1"';
+    A.forEach(function (c, i) {
+      var vx = X(P[i][0]), vy = Y(P[i][1]);
+      if (Math.abs(c.between - 90) < 0.5) {   // square corner (inside or outside corner)
+        var r = 6 * k, u = c.u, w = c.w;
+        out += '<path d="M' + (vx + u[0] * r) + " " + (vy + u[1] * r) + "L" + (vx + (u[0] + w[0]) * r) + " " + (vy + (u[1] + w[1]) * r) + "L" + (vx + w[0] * r) + " " + (vy + w[1] * r) + '" ' + st + "/>";
+        return;
+      }
+      if (c.between > 179.5) return;   // straight through, no corner
+      var rr = 13 * k, sx = vx + c.u[0] * rr, sy = vy + c.u[1] * rr, ex = vx + c.w[0] * rr, ey = vy + c.w[1] * rr;
+      var bx = c.u[0] + c.w[0], by = c.u[1] + c.w[1], bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl;
+      if (!c.convex) { bx = -bx; by = -by; }
+      // sweep the arc through the inside of the corner
+      var aU = Math.atan2(c.u[1], c.u[0]), aB = Math.atan2(by, bx), dUW = ((Math.atan2(c.w[1], c.w[0]) - aU) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      var dUB = ((aB - aU) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), sweep = dUB < dUW ? 1 : 0;
+      var span = sweep ? dUW : 2 * Math.PI - dUW, large = span > Math.PI ? 1 : 0;
+      out += '<path d="M' + sx + " " + sy + "A" + rr + " " + rr + " 0 " + large + " " + sweep + " " + ex + " " + ey + '" fill="none" stroke="var(--accent)" stroke-width="1.25"/>';
+      out += tag(vx + bx * (rr + 13 * k), vy + by * (rr + 13 * k) + 3.5 * k, angleText(c.inside), 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--accent)" text-anchor="middle"');
+    });
+    return out;
+  }
+  // Snaps a dragged corner so the sides on either side run at 0°, 45°, 90°... where it's close
+  function snap45(P, i, x, y) {
+    var n = P.length, a = P[(i - 1 + n) % n], b = P[(i + 1) % n], tol = 7 * Math.PI / 180, step = Math.PI / 4;
+    function ray(o) {
+      var ang = Math.atan2(y - o[1], x - o[0]), sa = Math.round(ang / step) * step;
+      return Math.abs(ang - sa) < tol && Math.hypot(x - o[0], y - o[1]) > 1 ? { o: o, d: [Math.cos(sa), Math.sin(sa)] } : null;
+    }
+    var r1 = ray(a), r2 = ray(b);
+    if (r1 && r2) {
+      var cr = r1.d[0] * r2.d[1] - r1.d[1] * r2.d[0];
+      if (Math.abs(cr) > 1e-6) {
+        var t = ((r2.o[0] - r1.o[0]) * r2.d[1] - (r2.o[1] - r1.o[1]) * r2.d[0]) / cr;
+        return [r1.o[0] + t * r1.d[0], r1.o[1] + t * r1.d[1]];
+      }
+    }
+    var r = r1 || r2;
+    if (r) { var t2 = (x - r.o[0]) * r.d[0] + (y - r.o[1]) * r.d[1]; return [r.o[0] + t2 * r.d[0], r.o[1] + t2 * r.d[1]]; }
+    return [snap(x, RULES.dragSnap), snap(y, RULES.dragSnap)];
+  }
+  // Typing a side length: the far corner moves along the side. If the next side is square to it, that side
+  // keeps its length and moves too, so the change is taken up by the side after (how a tape-measured outline behaves).
+  function setSideLen(i, len) {
+    var P = state.custom.pts, n = P.length, a = P[i].slice(), b = P[(i + 1) % n].slice(), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-9 || !(len > 0)) return;
+    var ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, dx = ux * (len - L), dy = uy * (len - L);
+    var j = (i + 1) % n, c = P[(i + 2) % n], nx = c[0] - b[0], ny = c[1] - b[1], Ln = Math.hypot(nx, ny);
+    P[j] = [b[0] + dx, b[1] + dy];
+    if (n > 3 && Ln > 1e-9 && Math.abs(ux * nx / Ln + uy * ny / Ln) < 1e-3) { var j2 = (i + 2) % n; P[j2] = [P[j2][0] + dx, P[j2][1] + dy]; }
+    normalizeCustom();
+  }
   function pathOf(P, X, Y) { return P.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + " " + Y(p[1]); }).join("") + "Z"; }
   // The two outline corners farthest from the drain wall, at each end
   function farCorners(P, wall) {
@@ -1180,9 +1251,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (kind.charAt(0) === "v") {
       // corners follow the pointer and snap into line with their neighbours
       var Pv = state.custom.pts, i = +kind.slice(1), pr2 = Pv[(i - 1 + Pv.length) % Pv.length], nx2 = Pv[(i + 1) % Pv.length];
-      var vx = snap(p.x, RULES.dragSnap), vy = snap(p.y, RULES.dragSnap), sn = 0.75;
-      [pr2, nx2].forEach(function (o) { if (Math.abs(vx - o[0]) < sn) vx = o[0]; if (Math.abs(vy - o[1]) < sn) vy = o[1]; });
-      Pv[i] = [vx, vy];
+      var sp = snap45(Pv, i, p.x, p.y);
+      Pv[i] = [snap(sp[0], RULES.precision), snap(sp[1], RULES.precision)];
     } else if (kind === "leg") {
       // the angled side slides parallel to itself; both cuts grow or shrink by the same amount
       var dxl = p.x - drag.start.x, dyl = p.y - drag.start.y, tl = state.neo.corner === "fl" ? (dxl - dyl) / 2 : -(dxl + dyl) / 2;
@@ -1259,7 +1329,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           numField("vx", "From left", "", P[selV][0]) + numField("vy", "From back", "", P[selV][1]) +
           '<div class="seg"><button type="button" id="addpt">Add a corner after ' + letter(selV) + '</button>' +
           '<button type="button" id="delpt"' + (P.length <= 3 ? " disabled" : "") + ">Remove corner " + letter(selV) + "</button></div></div>" +
-        '<div class="group"><span class="label">Side lengths</span><div class="tablewrap"><table class="specs"><tbody id="sides"></tbody></table></div></div>';
+        '<div class="group"><span class="label">Side lengths <span class="sub">going round from A</span></span>' +
+          P.map(function (p, i) { var q = P[(i + 1) % P.length]; return numField("sl" + i, letter(i) + "\u2013" + letter((i + 1) % P.length), "", Math.hypot(q[0] - p[0], q[1] - p[1])); }).join("") + "</div>";
     } else {
       fields =
         numField("w", "Width", "left to right", state.w) +
@@ -1267,16 +1338,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>";
     }
     var hint = {
-      rect: "Drag the right or front side for a rough size, then type exact numbers.",
-      neo: "Drag a side for a rough size, including the angled side. The angled side is worked out from the straight walls.",
-      custom: "Drag a side to move it, or drag a corner. Corners snap into line with their neighbours. Tap a corner to pick it."
+      rect: "Drag any side to adjust the size.",
+      neo: "Drag any side to adjust the shape.",
+      custom: "Drag any side or corner to adjust shape."
     }[S];
     $step.innerHTML =
       '<div><h2>Shape and size</h2><p class="lede">Pick the outline of your shower floor, then enter the finished outside sizes in inches. Fractions down to 1/32″ are fine: 59 1/2, 59-1/2 or 59.5.</p></div>' +
       '<div class="group">' + seg("shape", SHAPES, S) + "</div>" +
       '<div class="work"><div>' + planHtml("plan") +
-        '<p class="hint">' + (state.drain === "point" ? "The dashed line is the " + fmt(flatW()) + " flat border. " : "") + hint +
-        " Dragging moves in 1/4\u2033 steps; on a computer, select a side and use the arrow keys for 1/32\u2033 (Shift for 1\u2033).</p></div>" +
+        '<p class="hint">' + hint + "</p></div>" +
         '<div class="fields">' + fields +
           '<div class="readout"><span class="big" id="readout"></span><span class="small" id="area"></span></div>' +
           '<div id="alerts"></div>' +
@@ -1331,6 +1401,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         Pa.splice(selV + 1, 0, [snap((a[0] + b[0]) / 2, RULES.dragSnap), snap((a[1] + b[1]) / 2, RULES.dragSnap)]);
         selV += 1; renderSize(); refreshLive();
       });
+      poly().forEach(function (p, i) {
+        bindNum("sl" + i, function () { var P2 = poly(), a = P2[i], b = P2[(i + 1) % P2.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); },
+          function (v) { setSideLen(i, v); }, function (v) { return v < 1 ? "Use at least 1\u2033." : ""; });
+      });
       document.getElementById("delpt").addEventListener("click", function () {
         if (state.custom.pts.length <= 3) return;
         state.custom.pts.splice(selV, 1); selV = Math.max(0, selV - 1); normalizeCustom(); renderSize(); refreshLive();
@@ -1347,10 +1421,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
       if (S === "custom") {
         var P = poly();
-        document.getElementById("sides").innerHTML = P.map(function (p, i) {
-          var q = P[(i + 1) % P.length];
-          return "<tr><td>" + letter(i) + "–" + letter((i + 1) % P.length) + "</td><td>" + fmt(Math.hypot(q[0] - p[0], q[1] - p[1])) + "</td></tr>";
-        }).join("");
+        P.forEach(function (p, i) { var q = P[(i + 1) % P.length]; setField("sl" + i, Math.hypot(q[0] - p[0], q[1] - p[1])); });
+        if (P[selV]) { setField("vx", P[selV][0]); setField("vy", P[selV][1]); }
       }
       document.getElementById("alerts").innerHTML = alertsHtml(sizeProblems().filter(function (m) { return m.indexOf("Check the") !== 0; }));
     };
