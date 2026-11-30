@@ -127,6 +127,7 @@ p { margin: 0; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dimbadge { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--surface); font: 700 11px var(--font-body); margin-right: 6px; vertical-align: 1px; }
 .sizeline { margin: 0; font-family: var(--font-mono); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .sizeline .sq { color: var(--ink-2); font-weight: 400; }
@@ -1368,7 +1369,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var P = poly(); if (selV >= P.length) selV = 0;
       fields =
         '<div class="group"><span class="label">Start from</span>' + seg("preset", [{ id: "rect", name: "Rectangle" }, { id: "l", name: "L-shape" }, { id: "notch", name: "Notch" }], "") + "</div>" +
-        '<div class="group"><span class="label">Corner ' + letter(selV) + ' <span class="sub">tap a corner on the drawing to pick it</span></span>' +
+        '<div class="group"><span class="label">Corner <span class="dimbadge" aria-hidden="true">' + letter(selV) + '</span><span class="vh">' + letter(selV) + '</span> <span class="sub">tap a corner on the drawing to pick it</span></span>' +
           numField("vx", "From left", "", P[selV][0]) + numField("vy", "From back", "", P[selV][1]) +
           '<div class="seg"><button type="button" id="addpt">Add a corner after ' + letter(selV) + '</button>' +
           '<button type="button" id="delpt"' + (P.length <= 3 ? " disabled" : "") + ">Remove corner " + letter(selV) + "</button></div></div>" +
@@ -1454,6 +1455,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         selV += 1; renderSize(); refreshLive();
       });
       poly().forEach(function (p, i) {
+        // side labels use the same letter bubbles as the drawing
+        var lb = document.querySelector('label[for="in-sl' + i + '"]'), nxt = letter((i + 1) % poly().length);
+        if (lb) lb.innerHTML = '<span class="dimbadge" aria-hidden="true">' + letter(i) + '</span>\u2013<span class="dimbadge" aria-hidden="true" style="margin-left:6px">' + nxt + '</span><span class="vh">Side ' + letter(i) + " to " + nxt + "</span>";
         bindNum("sl" + i, function () { var P2 = poly(), a = P2[i], b = P2[(i + 1) % P2.length]; return Math.hypot(b[0] - a[0], b[1] - a[1]); },
           function (v) { setSideLen(i, v); }, function (v) { return v < 1 ? "Use at least 1\u2033." : ""; });
       });
