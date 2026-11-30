@@ -18,6 +18,7 @@
   --pan-edge: #47525a;
   --drain: #2c3a42;
   --curb: #b9c2bd;
+  --recess: #c4cbc8;
   --warn: #9a5b00;
   --warn-soft: #fbf1df;
   --bad: #a3271b;
@@ -28,13 +29,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-    --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --curb: #46534f;
+    --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --curb: #46534f; --recess: #4a5659;
     --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-  --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --curb: #46534f;
+  --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --curb: #46534f; --recess: #4a5659;
   --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -99,6 +100,7 @@ p { margin: 0; }
 .drag:active { cursor: grabbing; }
 .drag:focus { outline: none; }
 .drag:focus-visible .knob { stroke-width: 4; }
+.drag:focus-visible .ring { stroke: var(--accent); stroke-width: 1.5; }
 .hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
 .fields { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .group { display: flex; flex-direction: column; gap: 8px; }
@@ -715,17 +717,22 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         out.push('<line x1="' + c[0] + '" y1="' + c[1] + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
       });
       // position dims sit outside the pan (bottom and right), with guide lines from the drain center
+      var centerGuides = "";
       if (showDims(mode)) {
-        out.push(guide(px, py, px, yb + 16 * k) + guide(px, py, xr + 16 * k, py));
+        // guide lines are drawn over the drain so they meet at its center
+        centerGuides = guide(px, py, px, yb + 16 * k) + guide(px, py, xr + 16 * k, py) +
+          '<circle cx="' + px + '" cy="' + py + '" r="' + 1.6 * k + '" fill="var(--accent)"/>';
         out.push(accDim(x0, yb + 16 * k, px, yb + 16 * k, fmt(p.x), false));
         out.push(accDim(xr + 16 * k, y0, xr + 16 * k, py, fmt(p.y), true));
       }
+      // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
+      var r1 = r * (RULES.T2.drain1 / RULES.T2.drain2);
       var grate = state.point.grate === "square"
-        ? '<rect x="' + (px - r * 0.55) + '" y="' + (py - r * 0.55) + '" width="' + r * 1.1 + '" height="' + r * 1.1 + '" fill="none" stroke="var(--drain)" stroke-width="1.5"/>'
-        : '<circle cx="' + px + '" cy="' + py + '" r="' + r * 0.6 + '" fill="none" stroke="var(--drain)" stroke-width="1.5"/>';
-      var drainG = '<circle class="knob" cx="' + px + '" cy="' + py + '" r="' + r + '" fill="var(--surface)" stroke="' + (bad ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (bad ? 3 : 2) + '"/>' + grate;
-      if (mode === "drain") out.push('<g class="drag" tabindex="0" role="slider" aria-label="Drain position" data-drag="point"><circle cx="' + px + '" cy="' + py + '" r="' + Math.max(r, 24 * k) + '" fill="transparent"/>' + drainG + "</g>");
-      else out.push(drainG);
+        ? '<rect x="' + (px - r1 * 0.85) + '" y="' + (py - r1 * 0.85) + '" width="' + r1 * 1.7 + '" height="' + r1 * 1.7 + '" fill="var(--surface)" stroke="var(--drain)" stroke-width="1"/>'
+        : '<circle cx="' + px + '" cy="' + py + '" r="' + r1 + '" fill="var(--surface)" stroke="var(--drain)" stroke-width="1"/>';
+      var drainG = '<circle class="ring" cx="' + px + '" cy="' + py + '" r="' + r + '" fill="var(--recess)" stroke="' + (bad ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (bad ? 1.5 : 1) + '"/>' + grate;
+      if (mode === "drain") out.push('<g class="drag" tabindex="0" role="slider" aria-label="Drain position" data-drag="point"><circle cx="' + px + '" cy="' + py + '" r="' + Math.max(r, 24 * k) + '" fill="transparent"/>' + drainG + '<g pointer-events="none">' + centerGuides + "</g></g>");
+      else out.push(drainG + centerGuides);
     }
     if (mode !== "size" && state.drain === "linear") {
       var R = linRect(), lx = X(R.x), ly = Y(R.y), lw = R.w * s, lh = R.h * s, badL = linearProblems().length > 0;
@@ -903,7 +910,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var kind = drag.kind; drag = null;
     drawPlan(planMode, false);
     refreshLive();
-    if (e.pointerType !== "touch") { var again = document.querySelector('[data-drag="' + kind + '"]'); if (again) again.focus(); }
   }
   window.addEventListener("pointerup", endDrag);
   window.addEventListener("pointercancel", endDrag);
