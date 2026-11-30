@@ -1030,7 +1030,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // order form: a red L marks the drawing's origin for CAD (bottom-left corner of the drawing as shown)
     if (targetId) {
       var sw = planRot() % 180 !== 0, rw2 = (sw ? state.d : state.w) * s, rh2 = (sw ? state.w : state.d) * s;
-      var ox = VB_W / 2 - rw2 / 2 - 4, oy = VB_H / 2 + rh2 / 2 + 4, arm = 22;
+      // set out from the corner so it sits clear of the pan outline and the flat border
+      var ox = VB_W / 2 - rw2 / 2 - 15, oy = VB_H / 2 + rh2 / 2 + 15, arm = 12;   // in the empty corner beyond both rows of dimensions
       out.push('<path aria-label="Drawing origin" d="M' + ox + " " + (oy - arm) + "V" + oy + "H" + (ox + arm) + '" fill="none" stroke="var(--bad)" stroke-width="2.25" stroke-linecap="square"/>');
     }
     svg.innerHTML = out.join("");
