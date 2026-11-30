@@ -21,3 +21,14 @@ Customer configurator for custom KBRS products. It's built and tested as a stand
 ## Running it
 
 `index.html` is a single self-contained page. Open it in a browser; nothing needs to be installed.
+
+## Sharing a public link later (GitHub Pages)
+
+GitHub Pages is **off** right now, so nothing is public. To share the configurator with a plain web address later:
+
+1. On GitHub, open this repo and go to **Settings → Pages**.
+2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
+3. Pick the branch **main** and the folder **/ (root)**, then click **Save**.
+4. After a minute or two the page goes live at **https://kbrs-dev.github.io/configurator/**. It updates on its own whenever `main` changes.
+
+Anyone with that link can open the page. To make it private again, go back to **Settings → Pages** and click **Unpublish site**. GitHub Pages on a private repo may need a paid GitHub plan.
