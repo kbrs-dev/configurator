@@ -804,7 +804,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var saved = targetId ? { view: view, k: k, planMode: planMode, vbh: VB_H } : null;
     if (targetId) keepView = false;
     planMode = mode;
-    rotOff = !!targetId;   // the order form is always drawn the standard way round
+    rotOverride = targetId ? autoRot() : null;   // the order form turns itself to match the machine bed
     measureK(svg);
     if (!keepView || !view) view = fitView(mode === "size" ? 0.8 : 0.95);
     var s = view.s, x0 = view.x0, y0 = view.y0;
@@ -821,10 +821,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
     // when the drawing is turned, a small bracket marks the back wall
-    if (planRot()) {
+    if (planRot() && !targetId) {
       var bkY = y0 - 34 * k, bkH = Math.min(W * 0.18, 40 * k), bkOff = planRot() % 180 ? 20 * k : 6 * k;   // level label needs more room when the drawing is sideways
       out.push('<path d="M' + (cx - bkH) + " " + (bkY + 5 * k) + "V" + bkY + "H" + (cx + bkH) + "V" + (bkY + 5 * k) + '" fill="none" stroke="var(--accent)" stroke-width="1.25"/>');
-      out.push(tag(cx, bkY - bkOff + (planRot() % 180 ? 3.5 * k : 0), "BACK", 'font-family="var(--font-body)" font-size="' + 9.5 * k + '" font-weight="600" letter-spacing="1" fill="var(--accent)" text-anchor="middle"').replace('stroke="var(--pan)"', 'stroke="var(--bg)"'));
+      // (bracket only, no wording)
     }
     // overall dimensions
     out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
@@ -860,11 +860,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       out.push(dimLine(fl ? X(gc.x) : x0, yb + wOff, fl ? xr : X(state.w - gc.x), yb + wOff, fmt(state.w - gc.x), dimA, false));
       if (fl) out.push(dimLine(x0 - 34 * k, y0, x0 - 34 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
       else out.push(dimLine(xr + wOff, y0, xr + wOff, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
-      // label sits just inside the angled side, far enough in that it clears the line at any rotation
+      // label sits just outside the angled side, far enough out that it clears the line at any rotation
       // the angle is an internal CAD number: only the internal order form drawing shows it
       var lblA = fmt(Math.hypot(gc.x, gc.y)) + (mode === "form" && showInternal ? " \u00b7 " + (Math.round(neoAngle() * 10) / 10) + "\u00b0" : "");
       var mxA = fl ? X(gc.x / 2) : X(state.w - gc.x / 2), myA = Y(state.d - gc.y / 2), offA = (lblA.length * 3.1 * k + 6 * k) * 0.75 + 4 * k;
-      var nA = Math.hypot(gc.x, gc.y) || 1, inx = (fl ? gc.y : -gc.y) / nA, iny = -gc.x / nA;
+      var nA = Math.hypot(gc.x, gc.y) || 1, inx = -(fl ? gc.y : -gc.y) / nA, iny = gc.x / nA;   // outward, into the cut-away corner
       out.push(tag(mxA + inx * offA, myA + iny * offA + 3.5 * k, lblA, 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="middle"'));
     }
     if (state.shape === "custom" && (mode === "size" || mode === "review" || mode === "form")) {
@@ -1000,18 +1000,33 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
 
     out.push("</g>");
+    // order form: a small key in the bottom-left corner shows which side is the back wall
+    if (targetId) {
+      var kr = planRot(), kx = 10, ky = VB_H - 30, kw = 26, kh = 18, ks = 'stroke="var(--accent)" stroke-width="3.5" stroke-linecap="square"';
+      var back = kr === 0 ? [kx, ky, kx + kw, ky] : kr === 90 ? [kx + kw, ky, kx + kw, ky + kh] : kr === 180 ? [kx, ky + kh, kx + kw, ky + kh] : [kx, ky, kx, ky + kh];
+      out.push('<g aria-label="Orientation key"><rect x="' + kx + '" y="' + ky + '" width="' + kw + '" height="' + kh + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="1"/>' +
+        '<line x1="' + back[0] + '" y1="' + back[1] + '" x2="' + back[2] + '" y2="' + back[3] + '" ' + ks + "/></g>");
+    }
     svg.innerHTML = out.join("");
     uprightText(svg);
     if (saved) { view = saved.view; k = saved.k; planMode = saved.planMode; VB_H = saved.vbh; return; }
     svg.querySelectorAll(".drag").forEach(bindDrag);
   }
-  var rotOff = false;
-  function planRot() { return rotOff ? 0 : (state.rot || 0); }
+  var rotOverride = null;
+  function planRot() { return rotOverride !== null ? rotOverride : (state.rot || 0); }
+  // Order form orientation: the longest side that is 85" or less runs up and down (the machine's 85" direction)
+  function autoRot() {
+    var lim = RULES.shipping.machine.short, wOk = state.w <= lim, dOk = state.d <= lim;
+    if (wOk && dOk) return state.d >= state.w ? 0 : 90;
+    if (dOk) return 0;
+    if (wOk) return 90;
+    return state.d <= state.w ? 0 : 90;
+  }
   // After a rotation, turn any label that would read upside down (or top to bottom) the right way up
   function uprightText(svg) {
     var r = planRot();
     if (!r) return;
-    svg.querySelectorAll("text").forEach(function (t) {
+    (svg.querySelector("[data-rot]") || svg).querySelectorAll("text").forEach(function (t) {
       var x = +t.getAttribute("x") || 0, y = +t.getAttribute("y") || 0, fs = parseFloat(t.getAttribute("font-size")) || 12;
       var own = /rotate\(-90\)/.test((t.parentNode.getAttribute && t.parentNode.getAttribute("transform")) || "") ? -90 : 0;
       // free-standing labels (corner letters, angled side, drain offsets) stay level
