@@ -227,7 +227,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     flatSpot: 1,              // default flat perimeter inside the cut line (Pan Designer)
     size: {
       minSide: 24,            // PLACEHOLDER
-      maxSide: 144,           // PLACEHOLDER
+      // No per-side maximum for customers: only the area limit below. maxSide just caps dragging.
+      maxSide: 14000 / 24,
       maxArea: 14000          // self-serve limit in sq in (earlier configurator)
     },
     point: {
@@ -265,7 +266,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     blankOversize: 1,         // every base is cut 1" bigger, then trimmed clean (internal only)
     shipping: {
       recommendOver: 72,      // PLACEHOLDER: suggest a shipping cut when the longest side is over this
-      machine: { a: 48, b: 96 }, // PLACEHOLDER: largest blank the CNC takes in one piece
+      machine: { a: 48, b: 144 }, // largest blank the CNC takes in one piece: 144" long (KBRS); 48" wide is a PLACEHOLDER
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
       minPiece: 12,           // PLACEHOLDER: shortest piece either side of a cut
       drainClear: 2           // PLACEHOLDER: cut must stay this far from the drain edge
@@ -435,7 +436,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function sideError(v) {
     if (!(v > 0)) return "Enter a size.";
     if (v < RULES.size.minSide) return "Minimum is " + fmt(RULES.size.minSide) + ".";
-    if (v > RULES.size.maxSide) return "Maximum is " + fmt(RULES.size.maxSide) + ".";
     return "";
   }
   function sizeProblems() {
@@ -1350,7 +1350,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var li = [];
     if (which.indexOf("size") > -1) {
       li.push("Smallest fraction <code>1/32″</code>; shop tolerance <code>1/8″</code>.");
-      li.push("Each side <code>" + fmt(RULES.size.minSide) + "</code> to <code>" + fmt(RULES.size.maxSide) + "</code> (placeholder).");
+      li.push("Each side at least <code>" + fmt(RULES.size.minSide) + "</code> (placeholder). No maximum per side; the online limit is total area.");
+      li.push("Pans longer than the machine (<code>" + RULES.shipping.machine.b + "\u2033</code>, including the 1\u2033 oversize) are made in two pieces. The customer just sees \u201cmade in two pieces\u201d.");
       li.push("Online size limit <code>" + RULES.size.maxArea.toLocaleString() + " sq in</code> (earlier configurator).");
     }
     if (which.indexOf("point") > -1) {
@@ -1368,7 +1369,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (which.indexOf("ship") > -1) {
       li.push("Shipping cut suggested when a side is over <code>" + fmt(RULES.shipping.recommendOver) + "</code> (placeholder).");
-      li.push("Largest blank the machine takes in one piece <code>" + RULES.shipping.machine.a + "\u2033 \u00d7 " + RULES.shipping.machine.b + "\u2033</code> (placeholder). Bigger pans are split evenly with no 1/2\u2033 added.");
+      li.push("Largest blank the machine takes in one piece <code>" + RULES.shipping.machine.a + "\u2033 \u00d7 " + RULES.shipping.machine.b + "\u2033</code> (144\u2033 length from KBRS; 48\u2033 width is a placeholder). Bigger pans are split evenly with no 1/2\u2033 added.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain (placeholders).");
     }
     if (which.indexOf("curb") > -1) {
