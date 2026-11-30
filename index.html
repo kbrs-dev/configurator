@@ -199,6 +199,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 .form-drawing.big { min-height: 45vh; display: flex; align-items: center; }
 .form-drawing.big svg { max-height: 70vh; }
 .internal .form-table { font-size: 12.5px; }
+.aspire-notes { font-size: 12.5px; }
+.aspire-notes .sub { color: var(--ink-2); font-weight: 400; }
+.aspire-notes ul { margin: 4px 0 0; padding-left: 18px; font-family: var(--font-mono); }
 .internal .aspire th, .internal .aspire td { width: auto; white-space: nowrap; padding-right: 14px; }
 .internal .form-table th, .internal .form-table td { padding: 5px 10px 5px 0; }
 .form-drawing { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
@@ -955,29 +958,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       } else out.push(bar);
     }
 
-    // order form (internal): Aspire's angle on every angled side. Aspire measures a line's direction counter-clockwise
-    // from the right with up positive, and CAD draws round the pan starting at the red L heading right.
-    if (mode === "form" && showInternal) {
-      var sgA = polyArea(PP) > 0 ? 1 : -1, rotA = planRot();
-      PP.forEach(function (p, i) {
-        var q = PP[(i + 1) % PP.length], ex2 = q[0] - p[0], ey2 = q[1] - p[1], le = Math.hypot(ex2, ey2);
-        if (le < 0.01) return;
-        // the outline is stored clockwise on screen; CAD draws it the other way, so use the side reversed (q to p) with up positive
-        var aa = -(Math.atan2(-ey2, -ex2) * 180 / Math.PI + rotA);
-        aa = ((aa + 180) % 360 + 360) % 360 - 180; if (aa <= -180 + 1e-9) aa += 360;
-        if (Math.abs(Math.round(aa / 90) * 90 - aa) < 0.05) return;   // straight sides need no angle
-        var inX = -ey2 / le * sgA, inY = ex2 / le * sgA, offI = 16 * k;   // just inside the side
-        out.push(tag(X((p[0] + q[0]) / 2) - inX * -offI, Y((p[1] + q[1]) / 2) - inY * -offI + 3.5 * k, "A:" + (Math.round(aa * 100) / 100).toFixed(2) + "\u00b0",
-          'font-family="var(--font-mono)" font-size="' + 10 * k + '" font-weight="600" fill="var(--warn)" text-anchor="middle"', "var(--pan)"));
-      });
-    }
-    // order form (internal): both drain rings and the longest slope run
+    // order form (internal): the drain hole ring
     if (mode === "form" && state.drain === "point" && showInternal) {
-      var tt = t2(), pp = pointPos(), fx = X(tt.far[0]), fy = Y(tt.far[1]), qx = X(pp.x), qy = Y(pp.y);
-      var ang = Math.atan2(fy - qy, fx - qx), r2 = RULES.T2.drain2 / 2 * s, ex = qx + Math.cos(ang) * r2, ey = qy + Math.sin(ang) * r2;
-      out.push('<circle cx="' + qx + '" cy="' + qy + '" r="' + RULES.T2.drain1 / 2 * s + '" fill="none" stroke="var(--warn)" stroke-width="1"/>');
-      out.push('<line x1="' + ex + '" y1="' + ey + '" x2="' + fx + '" y2="' + fy + '" stroke="var(--warn)" stroke-width="1.25" marker-end="url(#wtick)"/>');
-      out.push(tag((ex + fx) / 2, (ey + fy) / 2 - 5 * k, "run " + n3(Math.round(tt.run * 1000) / 1000) + "\u2033", 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--warn)" text-anchor="middle"', "var(--pan)"));
+      var ppI = pointPos();
+      out.push('<circle cx="' + X(ppI.x) + '" cy="' + Y(ppI.y) + '" r="' + RULES.T2.drain1 / 2 * s + '" fill="none" stroke="var(--warn)" stroke-width="1"/>');
     }
 
     // shipping cut / tiling line
@@ -1083,6 +1067,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       return { u: [ux, uy], w: [wx, wy], between: between, inside: convex ? between : 360 - between, convex: convex };
     });
   }
+  // A side's direction rounded to 0.1 degree, as Aspire works; corner angles are worked out from these so they always add up
+  function dirDeg(a, b) { return Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) * 1800 / Math.PI) / 10; }
+  function roundedInterior(P, i) {
+    var n = P.length, din = dirDeg(P[(i - 1 + n) % n], P[i]), dout = dirDeg(P[i], P[(i + 1) % n]);
+    var t = ((dout - din + 540) % 360 + 360) % 360 - 180, sg = polyArea(P) > 0 ? 1 : -1;
+    return Math.round((180 - t * sg) * 10) / 10;
+  }
   function angleText(a) { var r = Math.round(a * 10) / 10; return (r % 1 ? r.toFixed(1) : String(r)) + "\u00b0"; }
   function cornerMarks(P, X, Y) {
     var out = "", A = cornerAngles(P), st = 'fill="none" stroke="var(--ink-2)" stroke-width="1"';
@@ -1102,7 +1093,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var dUB = ((aB - aU) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), sweep = dUB < dUW ? 1 : 0;
       var span = sweep ? dUW : 2 * Math.PI - dUW, large = span > Math.PI ? 1 : 0;
       out += '<path d="M' + sx + " " + sy + "A" + rr + " " + rr + " 0 " + large + " " + sweep + " " + ex + " " + ey + '" fill="none" stroke="var(--accent)" stroke-width="1.25"/>';
-      out += tag(vx + bx * (rr + 13 * k), vy + by * (rr + 13 * k) + 3.5 * k, angleText(c.inside), 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--accent)" text-anchor="middle"', "var(--pan)");
+      out += tag(vx + bx * (rr + 13 * k), vy + by * (rr + 13 * k) + 3.5 * k, angleText(roundedInterior(P, i)), 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--accent)" text-anchor="middle"', "var(--pan)");
     });
     return out;
   }
@@ -1695,6 +1686,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["Drain model", byId(RULES.point.models, state.point.model).name]);
       rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
       rows.push(["Flat spot", fmt(flatW()), true]);
+      rows.push(["Thickness", fmt(t2().thickness), true]);
     } else if (state.drain === "linear") {
       var L = state.linear;
       rows.push(["Drain", fmt(L.length) + " " + byId(RULES.linear.types, L.type).name.toLowerCase()]);
@@ -1714,6 +1706,35 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     ];
     if (state.notes) n.push("Customer note: " + esc(state.notes));
     return n;
+  }
+  /* Aspire conversions. CAD draws from the red L heading right and works round the pan counter-clockwise (as the order
+     form drawing is oriented). Aspire's A is the direction of the next side: counter-clockwise from the right, up positive. */
+  function aspireCorners() {
+    var P = poly(), rad = autoRot() * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad), n = P.length;
+    var Q = P.map(function (p) { return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c]; });   // as drawn on the order form (y down)
+    var minX = Math.min.apply(null, Q.map(function (q) { return q[0]; })), maxY = Math.max.apply(null, Q.map(function (q) { return q[1]; }));
+    var start = 0, best = Infinity;
+    Q.forEach(function (q, i) { var dd = (q[0] - minX) + (maxY - q[1]); if (dd < best - 1e-9) { best = dd; start = i; } });
+    var step = polyArea(P) > 0 ? -1 : 1, order = [];   // stored clockwise on screen, so walk it backwards
+    for (var j = 0; j < n; j++) order.push(((start + step * j) % n + n) % n);
+    var dirs = order.map(function (idx, j) {
+      var a = Q[idx], b = Q[order[(j + 1) % n]];
+      var A = Math.round(Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 1800 / Math.PI) / 10;
+      if (A <= -180) A += 360;
+      return A;
+    });
+    return order.map(function (idx, j) {
+      var turn = ((dirs[j] - dirs[(j - 1 + n) % n] + 540) % 360 + 360) % 360 - 180;
+      return { idx: idx, inside: Math.round((180 - turn) * 10) / 10, A: dirs[j] };
+    });
+  }
+  function aspireNotes() {
+    var list = aspireCorners().filter(function (c) { return Math.abs(c.inside - 90) > 0.05 && Math.abs(c.inside - 270) > 0.05; });
+    if (!list.length) return "";
+    var one = function (v) { return (Math.abs(v) < 0.05 ? 0 : v).toFixed(1); };
+    return '<div class="aspire-notes"><strong>Aspire angles</strong> <span class="sub">drawing from the red L, heading right</span><ul>' +
+      list.map(function (c) { return "<li>" + (state.shape === "custom" ? letter(c.idx) + ": " : "") + one(c.inside) + "\u00b0 = A: " + one(c.A) + "</li>"; }).join("") +
+      "</ul></div>";
   }
   function internalHtml() {
     var pr = production(), rows = [], extra = "";
@@ -1737,7 +1758,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
     if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' +
-      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + "</section>";
+      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + aspireNotes() + "</section>";
   }
   /* Outline for Aspire, as the order form drawing is oriented, measured from the red L origin (bottom-left).
      X runs right and Y runs up. Each side's A is the direction of the line the way Aspire shows it while drawing
