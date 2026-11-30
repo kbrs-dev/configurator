@@ -955,13 +955,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       } else out.push(bar);
     }
 
-    // order form (internal): Aspire's angle on every angled side (the line's direction, going clockwise round the pan)
+    // order form (internal): Aspire's angle on every angled side. Aspire measures a line's direction counter-clockwise
+    // from the right with up positive, and CAD draws round the pan starting at the red L heading right.
     if (mode === "form" && showInternal) {
       var sgA = polyArea(PP) > 0 ? 1 : -1, rotA = planRot();
       PP.forEach(function (p, i) {
         var q = PP[(i + 1) % PP.length], ex2 = q[0] - p[0], ey2 = q[1] - p[1], le = Math.hypot(ex2, ey2);
         if (le < 0.01) return;
-        var aa = Math.atan2(ey2, ex2) * 180 / Math.PI + rotA;
+        // the outline is stored clockwise on screen; CAD draws it the other way, so use the side reversed (q to p) with up positive
+        var aa = -(Math.atan2(-ey2, -ex2) * 180 / Math.PI + rotA);
         aa = ((aa + 180) % 360 + 360) % 360 - 180; if (aa <= -180 + 1e-9) aa += 360;
         if (Math.abs(Math.round(aa / 90) * 90 - aa) < 0.05) return;   // straight sides need no angle
         var inX = -ey2 / le * sgA, inY = ex2 / le * sgA, offI = 16 * k;   // just inside the side
