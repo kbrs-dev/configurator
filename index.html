@@ -995,7 +995,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("px", "From left wall", "to drain center", pos.x) +
             numField("py", "From back wall", "to drain center", pos.y) +
           "</div>" +
-          '<div class="readout"><span class="small">Drain center</span><span class="big" id="pread"></span></div>' +
           '<div class="group"><span class="label">Flat border <span class="sub">level strip around the edge, shown dashed on the drawing</span></span>' +
             seg("flat", [{ id: "std", name: fmt(RULES.flatSpot.standard) + " standard" }, { id: "custom", name: "Custom width" }], P.flatCustom ? "custom" : "std") +
             '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Flat border width", "", flatW()) + "</div></div>" +
@@ -1023,8 +1022,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return v < m || state.d - v < m ? "Keep the drain center " + fmt(m) + " or more from each wall (" + fmt(m) + " to " + fmt(state.d - m) + ")." : ""; });
     live = function () {
       if (!drag) drawPlan("drain", false);
-      var p = pointPos();
-      document.getElementById("pread").textContent = fmt(p.x) + " from left · " + fmt(p.y) + " from back";
       document.getElementById("alerts").innerHTML = alertsHtml(pointProblems());
     };
     drawPlan("drain", false);
