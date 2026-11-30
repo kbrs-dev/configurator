@@ -100,6 +100,16 @@ p { margin: 0; }
 .drag:focus { outline: none; }
 .drag:focus-visible .knob { stroke-width: 4; }
 .drag:focus-visible .ring { stroke: var(--accent); stroke-width: 1.5; }
+/* draggable sides: invisible until hovered or dragged, then highlighted */
+.edge .hl { stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; stroke-opacity: 0; transition: stroke-opacity 0.12s; }
+.edge:hover .hl, .edge:focus-visible .hl, .edge.active .hl { stroke-opacity: 1; }
+@media (hover: none) { .edge .hl { stroke-opacity: 0.35; } }
+.vtx .dot { opacity: 0; transition: opacity 0.12s; }
+.vtx:hover .dot, .vtx.on .dot, .vtx:focus-visible .dot { opacity: 1; }
+@media (hover: none) { .vtx .dot { opacity: 0.5; } }
+.stage { position: relative; }
+.rotate { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13px var(--font-body); cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; z-index: 1; }
+.rotate:hover { border-color: var(--accent); }
 .hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
 .fields { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .group { display: flex; flex-direction: column; gap: 8px; }
@@ -320,7 +330,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function fresh() {
     return {
       step: 0, drain: null, shape: "rect", w: 60, d: 36, square: false,
-      neo: { corner: "fr", leg: 12 }, custom: { pts: null },
+      neo: { corner: "fr", gx: 12, gy: 12, lock: true }, custom: { pts: null }, rot: 0,
       point: { model: "oatey", grate: "round", centered: true, x: 30, y: 18, flatCustom: false, flat: RULES.flatSpot.standard, thickness: "auto" },
       linear: { type: "flanged", length: 48, other: false, wall: "back", fromWall: RULES.linear.defaultFromWall, centered: true, start: 6,
                 flat: { on: false, width: RULES.linear.flatDefault, sides: { back: false, front: false, left: false, right: false } } },
@@ -332,6 +342,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   try {
     var saved = JSON.parse(localStorage.getItem(KEY) || "null");
     if (saved) state = deepMerge(fresh(), saved);
+    if (saved.neo && saved.neo.leg && !saved.neo.gx) { state.neo.gx = state.neo.gy = saved.neo.leg; }
   } catch (e) {}
   function deepMerge(a, b) {
     Object.keys(b).forEach(function (k) {
@@ -420,14 +431,31 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
      Every shape is a polygon in inches with the origin at the back-left corner (x to the right, y toward the entry).
      state.w / state.d are always the overall (bounding) width and depth. */
   var NEO_CORNERS = [{ id: "fr", name: "Front right" }, { id: "fl", name: "Front left" }];
-  function neoLeg() { return clamp(state.neo.leg, 0, Math.min(state.w, state.d)); }
+  // The neo cut: how far the angle runs along the front (x) and along the side wall (y). Equal = 45°.
+  function neoCut() { return { x: clamp(state.neo.gx, 0, state.w), y: clamp(state.neo.gy, 0, state.d) }; }
+  function neoAngle() { var c = neoCut(); return Math.atan2(c.y, c.x) * 180 / Math.PI; }
+  function setCut(gx, gy, den) {
+    var m = RULES.size.neoMinLeg;
+    if (state.neo.lock) { var g = clamp(snap(gx, den), m, Math.min(state.w, state.d)); state.neo.gx = state.neo.gy = g; return; }
+    state.neo.gx = clamp(snap(gx, den), m, state.w);
+    state.neo.gy = clamp(snap(gy, den), m, state.d);
+  }
+  // Moves custom side i parallel to itself by the pointer movement across it
+  function moveEdge(i, dx, dy, orig, den) {
+    var n = orig.length, a = orig[i], b = orig[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    var nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, t = snap(dx * nx + dy * ny, den);
+    var P = orig.map(function (p) { return [p[0], p[1]]; });
+    P[i] = [snap(a[0] + nx * t, RULES.precision), snap(a[1] + ny * t, RULES.precision)];
+    P[(i + 1) % n] = [snap(b[0] + nx * t, RULES.precision), snap(b[1] + ny * t, RULES.precision)];
+    state.custom.pts = P;
+  }
   function poly() {
     var w = state.w, d = state.d;
     if (state.shape === "neo") {
-      var g = neoLeg();
+      var c = neoCut();
       return state.neo.corner === "fl"
-        ? [[0, 0], [w, 0], [w, d], [g, d], [0, d - g]]
-        : [[0, 0], [w, 0], [w, d - g], [w - g, d], [0, d]];
+        ? [[0, 0], [w, 0], [w, d], [c.x, d], [0, d - c.y]]
+        : [[0, 0], [w, 0], [w, d - c.y], [w - c.x, d], [0, d]];
     }
     if (state.shape === "custom" && state.custom.pts) return state.custom.pts.map(function (p) { return [p[0], p[1]]; });
     return [[0, 0], [w, 0], [w, d], [0, d]];
@@ -493,7 +521,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function setShape(id) {
     if (id === state.shape) return;
     if (id === "custom") { state.custom.pts = poly().map(function (p) { return [snap(p[0], RULES.precision), snap(p[1], RULES.precision)]; }); selV = 0; }
-    if (id === "neo" && !(state.neo.leg > 0)) state.neo.leg = Math.min(12, Math.floor(Math.min(state.w, state.d) / 3));
+    if (id === "neo" && !(state.neo.gx > 0)) state.neo.gx = state.neo.gy = Math.min(12, Math.floor(Math.min(state.w, state.d) / 3));
     state.shape = id;
     if (id === "custom") normalizeCustom();
     if (id === "rect") state.square = state.w === state.d && state.square;
@@ -509,7 +537,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function shapeName() { return byId(SHAPES, state.shape).name; }
   function shapeSummary() {
     var s = fmt(state.w) + " × " + fmt(state.d);
-    if (state.shape === "neo") return s + ", 45° corner " + byId(NEO_CORNERS, state.neo.corner).name.toLowerCase();
+    if (state.shape === "neo") return s + ", angled corner " + byId(NEO_CORNERS, state.neo.corner).name.toLowerCase();
     if (state.shape === "custom") return s + " overall, " + poly().length + " corners";
     return s;
   }
@@ -569,8 +597,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var p = [];
     if (sideError(state.w) || sideError(state.d)) p.push("Check the width and depth.");
     if (state.shape === "neo") {
-      if (state.neo.leg < RULES.size.neoMinLeg) p.push("The angled corner needs at least " + fmt(RULES.size.neoMinLeg) + " each way.");
-      else if (state.neo.leg > Math.min(state.w, state.d)) p.push("The angled corner is bigger than the pan. Make the front wall longer.");
+      if (state.neo.gx < RULES.size.neoMinLeg || state.neo.gy < RULES.size.neoMinLeg) p.push("The angled corner needs at least " + fmt(RULES.size.neoMinLeg) + " each way.");
+      else if (state.neo.gx > state.w || state.neo.gy > state.d) p.push("The angled corner is bigger than the pan. Make the straight walls longer.");
     }
     if (state.shape === "custom") {
       var P = poly();
@@ -752,7 +780,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function fitView(pad) {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
     var M = (showDims(planMode) ? 62 : 46) * k + 8;
-    var s = pad * Math.min((VB_W - 2 * M) / state.w, (VB_H - 2 * M) / state.d);
+    var sideways = planRot() % 180 !== 0, rw = sideways ? state.d : state.w, rd = sideways ? state.w : state.d;
+    var s = pad * Math.min((VB_W - 2 * M) / rw, (VB_H - 2 * M) / rd);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
   }
   function measureK(svg) {
@@ -764,7 +793,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
 
   function planHtml(id) {
-    return '<div class="stage sticky"><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>';
+    return '<div class="stage sticky"><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg>' +
+      '<button type="button" class="rotate" data-rotate aria-label="Rotate the drawing a quarter turn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotate view</button></div>';
   }
 
   function drawPlan(mode, keepView, targetId) {
@@ -774,6 +804,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var saved = targetId ? { view: view, k: k, planMode: planMode, vbh: VB_H } : null;
     if (targetId) keepView = false;
     planMode = mode;
+    rotOff = !!targetId;   // the order form is always drawn the standard way round
     measureK(svg);
     if (!keepView || !view) view = fitView(mode === "size" ? 0.8 : 0.95);
     var s = view.s, x0 = view.x0, y0 = view.y0;
@@ -787,6 +818,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push('<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker>' +
       '<marker id="wtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--warn)" stroke-width="1.5"/></marker>' +
       '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>');
+    out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
     // overall dimensions
     out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
@@ -815,11 +847,16 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     // side lengths on shaped pans: the neo's front wall and angled side, every side of a custom outline
     if (state.shape === "neo" && mode !== "drain") {
-      var gl = neoLeg(), fl = state.neo.corner === "fl";
-      var fa0 = fl ? [gl, state.d] : [0, state.d], fa1 = fl ? [state.w, state.d] : [state.w - gl, state.d];
-      out.push(dimLine(X(fa0[0]), yb + 14 * k, X(fa1[0]), yb + 14 * k, fmt(state.w - gl), dimA, false));
-      var mxA = fl ? X(gl / 2) : X(state.w - gl / 2), myA = Y(state.d - gl / 2), off = 12 * k;
-      out.push(tag(mxA + (fl ? -off : off), myA + off, fmt(gl * Math.SQRT2) + " 45°", 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="' + (fl ? "end" : "start") + '"'));
+      var gc = neoCut(), fl = state.neo.corner === "fl";
+      // straight front wall along the bottom, straight side wall up to the angle on that side
+      out.push(dimLine(fl ? X(gc.x) : x0, yb + 14 * k, fl ? xr : X(state.w - gc.x), yb + 14 * k, fmt(state.w - gc.x), dimA, false));
+      if (fl) out.push(dimLine(x0 - 34 * k, y0, x0 - 34 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
+      else out.push(dimLine(xr + 14 * k, y0, xr + 14 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
+      // label sits just inside the angled side, far enough in that it clears the line at any rotation
+      var lblA = fmt(Math.hypot(gc.x, gc.y)) + " \u00b7 " + (Math.round(neoAngle() * 10) / 10) + "\u00b0";
+      var mxA = fl ? X(gc.x / 2) : X(state.w - gc.x / 2), myA = Y(state.d - gc.y / 2), offA = (lblA.length * 3.1 * k + 6 * k) * 0.75 + 4 * k;
+      var nA = Math.hypot(gc.x, gc.y) || 1, inx = (fl ? gc.y : -gc.y) / nA, iny = -gc.x / nA;
+      out.push(tag(mxA + inx * offA, myA + iny * offA + 3.5 * k, lblA, 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="middle"'));
     }
     if (state.shape === "custom" && (mode === "size" || mode === "review" || mode === "form")) {
       var sgnA = polyArea(PP) > 0 ? 1 : -1, la2 = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--ink-2)" text-anchor="middle"';
@@ -917,33 +954,58 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
     }
 
-    // size handles (per shape)
+    // size editing: drag the sides themselves (they highlight on hover and while dragging)
     if (mode === "size") {
       if (state.shape === "rect") {
-        out.push(handle("w", xr, cy, "Width handle") + handle("d", cx, yb, "Depth handle") + handle("wd", xr, yb, "Corner handle"));
+        out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the width"));
+        out.push(edgeHandle("d", x0, yb, xr, yb, "Front side: drag to change the depth"));
       } else if (state.shape === "neo") {
-        var g2 = neoLeg(), left = state.neo.corner === "fl";
-        var wy2 = left ? cy : Y((state.d - g2) / 2), dx2 = left ? X(g2 + (state.w - g2) / 2) : X((state.w - g2) / 2);
-        var ax2 = left ? X(g2 / 2) : X(state.w - g2 / 2), ay2 = Y(state.d - g2 / 2);
-        out.push(handle("w", xr, wy2, "Width handle") + handle("d", dx2, yb, "Depth handle") + handle("leg", ax2, ay2, "Angled side handle"));
+        var nc = neoCut();
+        if (state.neo.corner === "fl") {
+          out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the width"));
+          out.push(edgeHandle("d", X(nc.x), yb, xr, yb, "Front side: drag to change the depth"));
+          out.push(edgeHandle("leg", X(nc.x), yb, x0, Y(state.d - nc.y), "Angled side: drag to make the angle bigger or smaller"));
+        } else {
+          out.push(edgeHandle("w", xr, y0, xr, Y(state.d - nc.y), "Right side: drag to change the width"));
+          out.push(edgeHandle("d", x0, yb, X(state.w - nc.x), yb, "Front side: drag to change the depth"));
+          out.push(edgeHandle("leg", xr, Y(state.d - nc.y), X(state.w - nc.x), yb, "Angled side: drag to make the angle bigger or smaller"));
+        }
       } else {
-        var la3 = 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="600" fill="var(--ink)" text-anchor="middle"';
         PP.forEach(function (p, i) {
           var q = PP[(i + 1) % PP.length];
-          out.push(addHandle(i, X((p[0] + q[0]) / 2), Y((p[1] + q[1]) / 2)));
+          out.push(edgeHandle("e" + i, X(p[0]), Y(p[1]), X(q[0]), Y(q[1]), "Side " + letter(i) + "–" + letter((i + 1) % PP.length) + ": drag to move it"));
         });
+        var la3 = 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="600" fill="var(--ink)" text-anchor="middle"';
         var cen = centroid(PP);
         PP.forEach(function (p, i) {
           var vx = X(p[0]), vy = Y(p[1]), dxc = vx - X(cen[0]), dyc = vy - Y(cen[1]), dl = Math.hypot(dxc, dyc) || 1;
           out.push(vertexHandle(i, vx, vy, i === selV));
-          out.push(tag(vx + dxc / dl * 18 * k, vy + dyc / dl * 18 * k + 4 * k, letter(i), la3));
+          out.push(tag(vx + dxc / dl * 16 * k, vy + dyc / dl * 16 * k + 4 * k, letter(i), la3 + (i === selV ? ' fill="var(--accent)"' : "")));
         });
       }
     }
 
+    out.push("</g>");
     svg.innerHTML = out.join("");
+    uprightText(svg);
     if (saved) { view = saved.view; k = saved.k; planMode = saved.planMode; VB_H = saved.vbh; return; }
     svg.querySelectorAll(".drag").forEach(bindDrag);
+  }
+  var rotOff = false;
+  function planRot() { return rotOff ? 0 : (state.rot || 0); }
+  // After a rotation, turn any label that would read upside down (or top to bottom) the right way up
+  function uprightText(svg) {
+    var r = planRot();
+    if (!r) return;
+    svg.querySelectorAll("text").forEach(function (t) {
+      var x = +t.getAttribute("x") || 0, y = +t.getAttribute("y") || 0, fs = parseFloat(t.getAttribute("font-size")) || 12;
+      var own = /rotate\(-90\)/.test((t.parentNode.getAttribute && t.parentNode.getAttribute("transform")) || "") ? -90 : 0;
+      // free-standing labels (corner letters, angled side, drain offsets) stay level
+      if (t.hasAttribute("paint-order") && !own) { t.setAttribute("transform", "rotate(" + (-r) + " " + x + " " + (y - fs * 0.35) + ")"); return; }
+      // dimension labels follow their line, but never read upside down
+      var fin = ((own + r) % 360 + 360) % 360;
+      if (fin === 90 || fin === 180) t.setAttribute("transform", "rotate(180 " + x + " " + (y - fs * 0.35) + ")");
+    });
   }
   function showDims(mode) { return mode === "drain" || mode === "review" || mode === "form"; }
   function pathOf(P, X, Y) { return P.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + " " + Y(p[1]); }).join("") + "Z"; }
@@ -986,9 +1048,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<line x1="' + froms[1][0] + '" y1="' + froms[1][1] + '" x2="' + tos[1][0] + '" y2="' + tos[1][1] + '" ' + attrs + "/>";
   }
   function vertexHandle(i, x, y, on) {
-    var r = 8 * k;
-    return '<g class="drag" tabindex="0" role="slider" aria-label="Corner ' + letter(i) + '" data-drag="v' + i + '"><circle cx="' + x + '" cy="' + y + '" r="' + 20 * k + '" fill="transparent"/>' +
-      '<rect class="knob" x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + 2 * k + '" fill="' + (on ? "var(--accent)" : "var(--surface)") + '" stroke="var(--accent)" stroke-width="' + 2 * k + '"/></g>';
+    return '<g class="drag vtx' + (on ? " on" : "") + '" tabindex="0" role="slider" aria-label="Corner ' + letter(i) + '" data-drag="v' + i + '" style="cursor:move">' +
+      '<circle cx="' + x + '" cy="' + y + '" r="' + 13 * k + '" fill="transparent"/>' +
+      '<circle class="dot" cx="' + x + '" cy="' + y + '" r="' + 4 * k + '" fill="var(--accent)"/></g>';
+  }
+  function edgeHandle(kind, x1, y1, x2, y2, label) {
+    var horiz = Math.abs(y2 - y1) < 0.5, vert = Math.abs(x2 - x1) < 0.5, on = drag && drag.kind === kind;
+    var cur = horiz ? "ns-resize" : vert ? "ew-resize" : "move", pts = 'x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"';
+    return '<g class="drag edge' + (on ? " active" : "") + '" tabindex="0" role="slider" aria-label="' + label + '" data-drag="' + kind + '" style="cursor:' + cur + '">' +
+      '<line class="hl" ' + pts + '/><line ' + pts + ' stroke="transparent" stroke-width="' + 18 * k + '" stroke-linecap="round"/></g>';
   }
   function addHandle(i, x, y) {
     var r = 7 * k;
@@ -1006,7 +1074,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function toPlan(svg, e) {
     var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-    var p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    var host = svg.querySelector("[data-rot]") || svg;   // undo the view rotation
+    var p = pt.matrixTransform(host.getScreenCTM().inverse());
     return { x: (p.x - view.x0) / view.s, y: (p.y - view.y0) / view.s };
   }
 
@@ -1021,7 +1090,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         kind = "v" + (ai + 1);
       }
       if (kind.charAt(0) === "v") { selV = +kind.slice(1); }
-      drag = { kind: kind, id: e.pointerId, start: start, orig: kind === "point" ? pointPos() : kind === "linear" ? { s: linStart() } : null };
+      var orig = kind === "point" ? pointPos() : kind === "linear" ? { s: linStart() } : kind === "leg" ? { gx: neoCut().x, gy: neoCut().y }
+        : kind.charAt(0) === "e" ? state.custom.pts.map(function (q) { return [q[0], q[1]]; }) : null;
+      drag = { kind: kind, id: e.pointerId, start: start, orig: orig };
       if (kind === "point") { state.point.x = drag.orig.x; state.point.y = drag.orig.y; state.point.centered = false; }
       if (kind === "linear") { state.linear.start = drag.orig.s; state.linear.centered = false; }
       svg.setPointerCapture(e.pointerId);
@@ -1040,7 +1111,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   // Moves by dx/dy inches from the CURRENT state (keyboard) or from drag origin (pointer)
   function applyMove(kind, dx, dy, den, fromOrig) {
     if (kind.charAt(0) === "v") { var vp = state.custom.pts[+kind.slice(1)]; vp[0] = Math.max(0, snap(vp[0] + dx, den)); vp[1] = Math.max(0, snap(vp[1] + dy, den)); return; }
-    if (kind === "leg") { state.neo.leg = clamp(snap(state.neo.leg + (state.neo.corner === "fl" ? dx - dy : -dx - dy) / 2, den), RULES.size.neoMinLeg, Math.min(state.w, state.d)); return; }
+    if (kind === "leg") { var tk = state.neo.corner === "fl" ? (dx - dy) / 2 : -(dx + dy) / 2; setCut(neoCut().x + tk, neoCut().y + tk, den); return; }
+    if (kind.charAt(0) === "e") { moveEdge(+kind.slice(1), dx, dy, state.custom.pts, den); return; }
     if (kind === "w" || kind === "wd") { state.w = clamp(snap(state.w + dx, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
     if (kind === "d" || kind === "wd") { state.d = clamp(snap(state.d + dy, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; }
     if (kind === "point") {
@@ -1063,7 +1135,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function finishMove(kind, refocus) {
     syncLocationFields();
-    if (kind === "w" || kind === "d" || kind === "wd" || kind === "leg") { setField("w", state.w); setField("d", state.d); setField("nf", state.w - neoLeg()); }
+    if (kind === "w" || kind === "d" || kind === "wd" || kind === "leg") { setField("w", state.w); setField("d", state.d); setField("nf", state.w - neoCut().x); setField("ns", state.d - neoCut().y); }
     if (kind.charAt(0) === "v") { var cv = state.custom.pts[selV]; if (cv) { setField("vx", cv[0]); setField("vy", cv[1]); } }
     drawPlan(planMode, !!drag);
     refreshLive();
@@ -1081,9 +1153,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       [pr2, nx2].forEach(function (o) { if (Math.abs(vx - o[0]) < sn) vx = o[0]; if (Math.abs(vy - o[1]) < sn) vy = o[1]; });
       Pv[i] = [vx, vy];
     } else if (kind === "leg") {
-      // the angled side slides along its 45° normal; the cut is measured the same distance each way
-      var raw = state.neo.corner === "fl" ? state.d - (p.y - p.x) : state.w + state.d - (p.x + p.y);
-      state.neo.leg = clamp(snap(raw, RULES.dragSnap), RULES.size.neoMinLeg, Math.min(state.w, state.d));
+      // the angled side slides parallel to itself; both cuts grow or shrink by the same amount
+      var dxl = p.x - drag.start.x, dyl = p.y - drag.start.y, tl = state.neo.corner === "fl" ? (dxl - dyl) / 2 : -(dxl + dyl) / 2;
+      setCut(drag.orig.gx + tl, drag.orig.gy + tl, RULES.dragSnap);
+    } else if (kind.charAt(0) === "e") {
+      moveEdge(+kind.slice(1), p.x - drag.start.x, p.y - drag.start.y, drag.orig, RULES.dragSnap);
     } else if (kind === "w" || kind === "d" || kind === "wd") {
       // edge handles set the size directly from the pointer
       if (kind !== "d") { state.w = clamp(snap(p.x, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
@@ -1096,7 +1170,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
     var kind = drag.kind; drag = null;
-    if (kind.charAt(0) === "v" || kind.charAt(0) === "a") { normalizeCustom(); renderSize(); refreshLive(); return; }
+    if (kind.charAt(0) === "v" || kind.charAt(0) === "a" || kind.charAt(0) === "e") { normalizeCustom(); renderSize(); refreshLive(); return; }
     drawPlan(planMode, false);
     refreshLive();
   }
@@ -1124,21 +1198,24 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function renderSize() {
     var S = state.shape, fields;
     if (S === "neo") {
-      var g = neoLeg(), sideWord = state.neo.corner === "fl" ? "Left" : "Right";
+      var nc0 = neoCut(), sideWord = state.neo.corner === "fl" ? "Left" : "Right";
       fields =
         '<div class="group"><span class="label">Angled corner</span>' + seg("neocorner", NEO_CORNERS, state.neo.corner) + "</div>" +
         numField("w", "Width", "back wall, full length", state.w) +
-        numField("d", "Depth", (state.neo.corner === "fl" ? "right" : "left") + " wall, full length", state.d) +
-        numField("nf", "Front wall", "straight part at the entry, up to the angle", state.w - g) +
-        '<div class="readout"><span class="small">Worked out from your sizes (45° angle)</span>' +
-          '<span class="big" id="neoangle"></span><span class="small" id="neoside"></span></div>';
+        numField("d", "Depth", "full length, back to front", state.d) +
+        numField("nf", "Front wall", "straight part at the entry, up to the angle", state.w - nc0.x) +
+        numField("ns", sideWord + " wall", "straight part from the back, up to the angle", state.d - nc0.y) +
+        '<label class="check"><input type="checkbox" id="lock45"' + (state.neo.lock ? " checked" : "") + "> Keep the angle at 45°</label>" +
+        '<div class="readout"><span class="small">Angled side (worked out from your sizes)</span>' +
+          '<span class="big" id="neoangle"></span></div>';
     } else if (S === "custom") {
       var P = poly(); if (selV >= P.length) selV = 0;
       fields =
         '<div class="group"><span class="label">Start from</span>' + seg("preset", [{ id: "rect", name: "Rectangle" }, { id: "l", name: "L-shape" }, { id: "notch", name: "Notch" }], "") + "</div>" +
         '<div class="group"><span class="label">Corner ' + letter(selV) + ' <span class="sub">tap a corner on the drawing to pick it</span></span>' +
           numField("vx", "From left", "", P[selV][0]) + numField("vy", "From back", "", P[selV][1]) +
-          '<button type="button" class="btn small" id="delpt"' + (P.length <= 3 ? " disabled" : "") + ">Remove corner " + letter(selV) + "</button></div>" +
+          '<div class="seg"><button type="button" id="addpt">Add a corner after ' + letter(selV) + '</button>' +
+          '<button type="button" id="delpt"' + (P.length <= 3 ? " disabled" : "") + ">Remove corner " + letter(selV) + "</button></div></div>" +
         '<div class="group"><span class="label">Side lengths</span><div class="tablewrap"><table class="specs"><tbody id="sides"></tbody></table></div></div>';
     } else {
       fields =
@@ -1147,16 +1224,16 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>";
     }
     var hint = {
-      rect: "Drag the handles for a rough size, then type exact numbers.",
-      neo: "Drag the handles for a rough size, or drag the angled side. The angled side is always 45°, so it’s worked out for you.",
-      custom: "Drag any corner to move it. Drag a + on a side to add a corner. Corners snap into line with their neighbours."
+      rect: "Drag the right or front side for a rough size, then type exact numbers.",
+      neo: "Drag a side for a rough size, including the angled side. The angled side is worked out from the straight walls.",
+      custom: "Drag a side to move it, or drag a corner. Corners snap into line with their neighbours. Tap a corner to pick it."
     }[S];
     $step.innerHTML =
       '<div><h2>Shape and size</h2><p class="lede">Pick the outline of your shower floor, then enter the finished outside sizes in inches. Fractions down to 1/32″ are fine: 59 1/2, 59-1/2 or 59.5.</p></div>' +
       '<div class="group">' + seg("shape", SHAPES, S) + "</div>" +
       '<div class="work"><div>' + planHtml("plan") +
         '<p class="hint">' + (state.drain === "point" ? "The dashed line is the " + fmt(flatW()) + " flat border. " : "") + hint +
-        " Dragging moves in 1/4″ steps; on a computer, select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>" +
+        " Dragging moves in 1/4\u2033 steps; on a computer, select a side and use the arrow keys for 1/32\u2033 (Shift for 1\u2033).</p></div>" +
         '<div class="fields">' + fields +
           '<div class="readout"><span class="big" id="readout"></span><span class="small" id="area"></span></div>' +
           '<div id="alerts"></div>' +
@@ -1164,8 +1241,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     bindSeg("shape", function (v) { setShape(v); renderSize(); refreshLive(); });
     if (S === "rect" || S === "neo") {
-      bindNum("w", function () { return state.w; }, function (v) { state.w = v; if (state.square && S === "rect") { state.d = v; setField("d", v); } if (S === "neo") setField("nf", state.w - neoLeg()); }, sideError);
-      bindNum("d", function () { return state.d; }, function (v) { state.d = v; if (state.square && S === "rect") { state.w = v; setField("w", v); } }, sideError);
+      bindNum("w", function () { return state.w; }, function (v) { state.w = v; if (state.square && S === "rect") { state.d = v; setField("d", v); } if (S === "neo") setField("nf", state.w - neoCut().x); }, sideError);
+      bindNum("d", function () { return state.d; }, function (v) { state.d = v; if (state.square && S === "rect") { state.w = v; setField("w", v); } if (S === "neo") setField("ns", state.d - neoCut().y); }, sideError);
     }
     if (S === "rect") {
       document.getElementById("square").addEventListener("change", function (e) {
@@ -1176,12 +1253,29 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (S === "neo") {
       bindSeg("neocorner", function (v) { state.neo.corner = v; renderSize(); refreshLive(); });
-      bindNum("nf", function () { return state.w - neoLeg(); }, function (v) { state.neo.leg = state.w - v; }, function (v) {
-        var leg = state.w - v;
-        if (v < 0 || v >= state.w) return "Use 0 to " + fmt(state.w) + ".";
-        if (leg < RULES.size.neoMinLeg) return "The angle needs at least " + fmt(RULES.size.neoMinLeg) + " each way, so the front wall can be up to " + fmt(state.w - RULES.size.neoMinLeg) + ".";
-        if (leg > state.d) return "That angle is deeper than the pan. Use at least " + fmt(state.w - state.d) + ".";
+      var mL = RULES.size.neoMinLeg;
+      bindNum("nf", function () { return state.w - neoCut().x; }, function (v) {
+        state.neo.gx = state.w - v;
+        if (state.neo.lock) { state.neo.gy = state.neo.gx; setField("ns", state.d - state.neo.gy); }
+      }, function (v) {
+        var cut = state.w - v;
+        if (v < 0 || cut < mL) return "Use 0 to " + fmt(state.w - mL) + " (the angle needs at least " + fmt(mL) + ").";
+        if (state.neo.lock && cut > state.d) return "At 45\u00b0 that angle is deeper than the pan. Use at least " + fmt(state.w - state.d) + ".";
         return "";
+      });
+      bindNum("ns", function () { return state.d - neoCut().y; }, function (v) {
+        state.neo.gy = state.d - v;
+        if (state.neo.lock) { state.neo.gx = state.neo.gy; setField("nf", state.w - state.neo.gx); }
+      }, function (v) {
+        var cut = state.d - v;
+        if (v < 0 || cut < mL) return "Use 0 to " + fmt(state.d - mL) + " (the angle needs at least " + fmt(mL) + ").";
+        if (state.neo.lock && cut > state.w) return "At 45\u00b0 that angle is wider than the pan. Use at least " + fmt(state.d - state.w) + ".";
+        return "";
+      });
+      document.getElementById("lock45").addEventListener("change", function (e) {
+        state.neo.lock = e.target.checked;
+        if (state.neo.lock) { state.neo.gy = state.neo.gx = Math.min(state.neo.gx, state.d); }
+        renderSize(); refreshLive();
       });
     }
     if (S === "custom") {
@@ -1189,6 +1283,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       bindNum("vx", function () { return poly()[selV][0]; }, function (v) { state.custom.pts[selV][0] = v; }, function (v) { return v < 0 ? "Use 0 or more." : ""; });
       bindNum("vy", function () { return poly()[selV][1]; }, function (v) { state.custom.pts[selV][1] = v; }, function (v) { return v < 0 ? "Use 0 or more." : ""; });
       ["vx", "vy"].forEach(function (id) { document.getElementById("in-" + id).addEventListener("change", function () { normalizeCustom(); renderSize(); refreshLive(); }); });
+      document.getElementById("addpt").addEventListener("click", function () {
+        var Pa = state.custom.pts, a = Pa[selV], b = Pa[(selV + 1) % Pa.length];
+        Pa.splice(selV + 1, 0, [snap((a[0] + b[0]) / 2, RULES.dragSnap), snap((a[1] + b[1]) / 2, RULES.dragSnap)]);
+        selV += 1; renderSize(); refreshLive();
+      });
       document.getElementById("delpt").addEventListener("click", function () {
         if (state.custom.pts.length <= 3) return;
         state.custom.pts.splice(selV, 1); selV = Math.max(0, selV - 1); normalizeCustom(); renderSize(); refreshLive();
@@ -1200,9 +1299,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       document.getElementById("readout").textContent = fmt(state.w) + " × " + fmt(state.d) + (S === "rect" ? "" : " overall");
       document.getElementById("area").textContent = (S === "rect" ? "Width × depth · " : "Floor area · ") + (area / 144).toFixed(1) + " sq ft (" + Math.round(area).toLocaleString() + " sq in)";
       if (S === "neo") {
-        var lg = neoLeg();
-        document.getElementById("neoangle").textContent = "Angled side " + fmt(lg * Math.SQRT2);
-        document.getElementById("neoside").textContent = (state.neo.corner === "fl" ? "Left" : "Right") + " wall up to the angle: " + fmt(Math.max(0, state.d - lg)) + " · front wall: " + fmt(Math.max(0, state.w - lg));
+        var gc2 = neoCut();
+        document.getElementById("neoangle").textContent = fmt(Math.hypot(gc2.x, gc2.y)) + " at " + (Math.round(neoAngle() * 10) / 10) + "\u00b0";
       }
       if (S === "custom") {
         var P = poly();
@@ -1407,9 +1505,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var drain = byId(DRAINS, state.drain), rows = [["Product", drain ? drain.name : "\u2014"], ["Shape", shapeName()],
       ["Size (W \u00d7 D)", fmt(state.w) + " \u00d7 " + fmt(state.d) + (state.shape === "rect" ? "" : " overall"), true], ["Slope", RULES.slope]];
     if (state.shape === "neo") {
-      rows.push(["Angled corner", byId(NEO_CORNERS, state.neo.corner).name + ", 45\u00b0"]);
-      rows.push(["Front wall (straight)", fmt(state.w - neoLeg()), true]);
-      rows.push(["Angled side", fmt(neoLeg() * Math.SQRT2), true]);
+      var gc3 = neoCut();
+      rows.push(["Angled corner", byId(NEO_CORNERS, state.neo.corner).name + ", " + (Math.round(neoAngle() * 10) / 10) + "\u00b0"]);
+      rows.push(["Front wall (straight)", fmt(state.w - gc3.x), true]);
+      rows.push([(state.neo.corner === "fl" ? "Left" : "Right") + " wall (straight)", fmt(state.d - gc3.y), true]);
+      rows.push(["Angled side", fmt(Math.hypot(gc3.x, gc3.y)), true]);
     }
     if (state.shape === "custom") rows.push(["Sides", poly().map(function (p, i, P) { var q = P[(i + 1) % P.length]; return letter(i) + "\u2013" + letter((i + 1) % P.length) + " " + fmt(Math.hypot(q[0] - p[0], q[1] - p[1])); }).join(", "), true]);
     if (state.drain === "point") {
@@ -1507,9 +1607,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     ];
     if (state.shape === "neo") {
       rows.push(["neo_corner", byId(NEO_CORNERS, state.neo.corner).name]);
-      rows.push(["neo_cut_each_way_in", n3(neoLeg())]);
-      rows.push(["neo_angled_side_in", n3(Math.round(neoLeg() * Math.SQRT2 * 1000) / 1000)]);
-      rows.push(["front_wall_straight_in", fmt(state.w - neoLeg())]);
+      var gc4 = neoCut();
+      rows.push(["neo_cut_along_front_in", n3(gc4.x)]);
+      rows.push(["neo_cut_along_side_in", n3(gc4.y)]);
+      rows.push(["neo_angle_deg", n3(Math.round(neoAngle() * 100) / 100)]);
+      rows.push(["neo_angled_side_in", n3(Math.round(Math.hypot(gc4.x, gc4.y) * 1000) / 1000)]);
+      rows.push(["front_wall_straight_in", fmt(state.w - gc4.x)]);
+      rows.push(["side_wall_straight_in", fmt(state.d - gc4.y)]);
     }
     if (state.shape === "custom") rows.push(["outline_points_in", poly().map(function (p, i) { return letter(i) + "(" + n3(p[0]) + ", " + n3(p[1]) + ")"; }).join(" ")]);
     if (state.drain === "point") {
@@ -1623,6 +1727,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   $back.addEventListener("click", function () { if (state.step > 0) go(state.step - 1); });
   document.getElementById("reset").addEventListener("click", function () { state = fresh(); save(); render(); });
   $form.addEventListener("click", openForm);
+  $step.addEventListener("click", function (e) {
+    if (!e.target.closest("[data-rotate]")) return;
+    state.rot = ((state.rot || 0) + 90) % 360; save();
+    if (planMode) drawPlan(planMode, false);
+  });
   document.getElementById("closesheet").addEventListener("click", closeForm);
   $sheet.addEventListener("click", function (e) { if (e.target === $sheet) closeForm(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$sheet.hidden) closeForm(); });

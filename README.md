@@ -7,7 +7,7 @@ Customer configurator for custom KBRS products. It's built and tested as a stand
 **Prototype v0.4: ShowerSlope (custom pans only)**
 
 - Step 1: choose the drain (ShowerSlope Point Drain or ShowerSlope Linear Drain)
-- Step 2: shape and size together. Square / Rectangle (width, depth, keep square); Neo-angle (45° corner at front left or right; customer enters width, depth and the straight front wall, and the angled side is worked out); Custom shape (drag corners, drag a + to add a corner, L-shape and notch presets, exact corner positions)
+- Step 2: shape and size together. Drag the sides of the drawing (they highlight as you drag) or type sizes; Rotate view turns the drawing a quarter turn. Square / Rectangle (width, depth, keep square); Neo-angle (angled corner at front left or right; customer enters width, depth and both straight walls, with "keep the angle at 45°" on by default; the angled side and its angle are worked out); Custom shape (drag sides or corners, add or remove corners, L-shape and notch presets, exact corner positions)
 - Step 3: drain details. Point: drain model (KBRS Oatey Drain = T2), grate, location, flat border (1" standard or custom), optional thicker pan. Linear: type, wall, length, distance from wall, position along the wall, optional flat areas
 - Step 4: shipping. Optional shipping cut (suggested for large pans); pans too big for the machine are split automatically
 - Step 5: review with drawing, summary, job name, notes, and the list of specs that will go with the order
