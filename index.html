@@ -127,7 +127,9 @@ p { margin: 0; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
-.sizeline { margin: 0; font-family: var(--font-mono); font-size: clamp(18px, 2.4vw, 22px); font-weight: 500; font-variant-numeric: tabular-nums; }
+.dimbadge { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--accent); color: var(--accent); font: 700 11px var(--font-body); margin-right: 6px; vertical-align: 1px; }
+.sizeline { margin: 0; font-family: var(--font-mono); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.sizeline .sq { color: var(--ink-2); font-weight: 400; }
 .readout { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 2px; }
 .readout .big { font-family: var(--font-mono); font-size: clamp(16px, 2.2vw, 20px); font-weight: 500; font-variant-numeric: tabular-nums; }
 .readout .small { font-size: 13px; color: var(--ink-2); }
@@ -780,7 +782,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function fitView(pad) {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
-    var M = (state.shape === "custom" ? (showDims(planMode) ? 90 : 72) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
+    var M = (state.shape === "rect" ? 20 : 0) * k + (state.shape === "custom" ? (showDims(planMode) ? 90 : 72) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
     var sideways = planRot() % 180 !== 0, rw = sideways ? state.d : state.w, rd = sideways ? state.w : state.d;
     var s = pad * Math.min((VB_W - 2 * M) / rw, (VB_H - 2 * M) / rd);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
@@ -826,6 +828,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // overall dimensions
     out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
     out.push(dimLine(x0 - ovr, y0, x0 - ovr, yb, fmt(state.d), dimA, true));
+    // circled letters name each measurement: A = length, B = width (matching the fields)
+    if (state.shape === "rect") {
+      out.push(dimBadge(cx, y0 - ovr - 18 * k, "A"));
+      out.push(dimBadge(x0 - ovr - 18 * k, cy, "B"));
+    }
 
 
     // pan outline (any shape)
@@ -1108,6 +1115,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (n > 3 && Ln > 1e-9 && Math.abs(ux * nx / Ln + uy * ny / Ln) < 1e-3) { var j2 = (i + 2) % n; P[j2] = [P[j2][0] + dx, P[j2][1] + dy]; }
     normalizeCustom();
   }
+  function dimBadge(x, y, letterText) {
+    var r = 8 * k;
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.25"/>' +
+      tag(x, y + 3.6 * k, letterText, 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="700" fill="var(--accent)" text-anchor="middle"').replace('stroke="var(--pan)"', 'stroke="var(--surface)"');
+  }
   function pathOf(P, X, Y) { return P.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + " " + Y(p[1]); }).join("") + "Z"; }
   // The two outline corners farthest from the drain wall, at each end
   function farCorners(P, wall) {
@@ -1365,6 +1377,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       bindNum("d", function () { return state.d; }, function (v) { state.d = v; if (state.square && S === "rect") { state.w = v; setField("w", v); } if (S === "neo") setField("ns", state.d - neoCut().y); }, sideError);
     }
     if (S === "rect") {
+      // the fields carry the same circled letters as the drawing
+      [["w", "A"], ["d", "B"]].forEach(function (f) {
+        var lb = document.querySelector('label[for="in-' + f[0] + '"]');
+        if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge" aria-hidden="true">' + f[1] + "</span>");
+      });
       document.getElementById("square").addEventListener("change", function (e) {
         state.square = e.target.checked;
         if (state.square) { state.d = state.w; setField("d", state.d); }
@@ -1420,7 +1437,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     live = function () {
       if (!drag) drawPlan("size", false);
       var area = panArea();
-      document.getElementById("readout").textContent = fmt(state.w) + " \u00d7 " + fmt(state.d) + " (" + Math.round(area).toLocaleString() + " sq in)";
+      document.getElementById("readout").innerHTML = fmt(state.w) + " \u00d7 " + fmt(state.d) + ' <span class="sq">(' + Math.round(area).toLocaleString() + " sq in)</span>";
       if (S === "neo") {
         var gc2 = neoCut();
         document.getElementById("neoangle").textContent = fmt(Math.hypot(gc2.x, gc2.y));
