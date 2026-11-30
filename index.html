@@ -188,7 +188,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 <div class="wrap">
   <div class="topbar">
     <h1>KBRS ShowerSlope · Custom pan</h1>
-    <span class="version"><button class="btn small" id="formbtn" type="button" hidden>View order form</button> Prototype v0.3 <button class="linkish" id="reset" type="button">Start over</button></span>
+    <span class="version"><button class="btn small" id="formbtn" type="button" hidden>View order form</button> Prototype v0.4 <button class="linkish" id="reset" type="button">Start over</button></span>
   </div>
   <ol class="rail" id="rail" aria-label="Steps"></ol>
   <p class="stepcount" id="stepcount"></p>
@@ -230,7 +230,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       minSide: 24,            // PLACEHOLDER
       // No per-side maximum for customers: only the area limit below. maxSide just caps dragging.
       maxSide: 14000 / 24,
-      maxArea: 14000          // self-serve limit in sq in (earlier configurator)
+      maxArea: 14000,         // self-serve limit in sq in (earlier configurator)
+      neoMinLeg: 6            // PLACEHOLDER: smallest 45° corner cut, each way
     },
     point: {
       // Customer sees the model name; CAD sees the internal code
@@ -291,8 +292,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   var STEPS = [
     { id: "drain", label: "Drain type" },
-    { id: "shape", label: "Shape" },
-    { id: "size", label: "Size" },
+    { id: "size", label: "Shape & size" },
     { id: "location", label: "Drain details" },
     { id: "ship", label: "Shipping" },
     { id: "review", label: "Review" }
@@ -304,9 +304,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     { id: "linear", name: "ShowerSlope Linear Drain", desc: "A long channel drain along one wall." }
   ];
   var SHAPES = [
-    { id: "rect", name: "Square / Rectangle", desc: "Four square corners. Enter width and depth." },
-    { id: "neo", name: "Neo-angle", desc: "An angled corner at the entry.", later: true },
-    { id: "custom", name: "Custom shape", desc: "L-shapes, notches and any other outline.", later: true }
+    { id: "rect", name: "Square / Rectangle" },
+    { id: "neo", name: "Neo-angle" },
+    { id: "custom", name: "Custom shape" }
   ];
   var WALLS = [
     { id: "back", name: "Back wall" },
@@ -316,10 +316,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   ];
 
   /* ---------- State ---------- */
-  var KEY = "kbrs-showerslope-v02";
+  var KEY = "kbrs-showerslope-v03";
   function fresh() {
     return {
-      step: 0, drain: null, shape: null, w: 60, d: 36, square: false,
+      step: 0, drain: null, shape: "rect", w: 60, d: 36, square: false,
+      neo: { corner: "fr", leg: 12 }, custom: { pts: null },
       point: { model: "oatey", grate: "round", centered: true, x: 30, y: 18, flatCustom: false, flat: RULES.flatSpot.standard, thickness: "auto" },
       linear: { type: "flanged", length: 48, other: false, wall: "back", fromWall: RULES.linear.defaultFromWall, centered: true, start: 6,
                 flat: { on: false, width: RULES.linear.flatDefault, sides: { back: false, front: false, left: false, right: false } } },
@@ -371,7 +372,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   /* ---------- T2 internal CAD numbers ---------- */
   function t2() {
     var T = RULES.T2, p = pointPos(), f = flatW(), r2 = T.drain2 / 2;
-    var corners = [[f, f], [state.w - f, f], [f, state.d - f], [state.w - f, state.d - f]], far = corners[0], best = -1;
+    var corners = inset(poly(), f), far = corners[0], best = -1;
     corners.forEach(function (c) { var dd = Math.hypot(c[0] - p.x, c[1] - p.y); if (dd > best) { best = dd; far = c; } });
     var run = best - r2, row = T.table[0];
     for (var i = 0; i < T.table.length; i++) { if (run <= T.table[i].maxRun) { row = T.table[i]; break; } }
@@ -415,15 +416,138 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function shipRecommended() { return Math.max(state.w, state.d) > RULES.shipping.recommendOver; }
   function shipPos() { var L = state[longAxis()]; return state.ship.centered ? L / 2 : state.ship.pos; }
-  function pointPos() {
-    return state.point.centered ? { x: state.w / 2, y: state.d / 2 } : { x: state.point.x, y: state.point.y };
+  /* ---------- Shape geometry ----------
+     Every shape is a polygon in inches with the origin at the back-left corner (x to the right, y toward the entry).
+     state.w / state.d are always the overall (bounding) width and depth. */
+  var NEO_CORNERS = [{ id: "fr", name: "Front right" }, { id: "fl", name: "Front left" }];
+  function neoLeg() { return clamp(state.neo.leg, 0, Math.min(state.w, state.d)); }
+  function poly() {
+    var w = state.w, d = state.d;
+    if (state.shape === "neo") {
+      var g = neoLeg();
+      return state.neo.corner === "fl"
+        ? [[0, 0], [w, 0], [w, d], [g, d], [0, d - g]]
+        : [[0, 0], [w, 0], [w, d - g], [w - g, d], [0, d]];
+    }
+    if (state.shape === "custom" && state.custom.pts) return state.custom.pts.map(function (p) { return [p[0], p[1]]; });
+    return [[0, 0], [w, 0], [w, d], [0, d]];
   }
-  function wallLen(wall) { return wall === "back" || wall === "front" ? state.w : state.d; }
+  function polyArea(P) { var a = 0; for (var i = 0; i < P.length; i++) { var p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+  function panArea() { return Math.abs(polyArea(poly())); }
+  function centroid(P) {
+    var a = polyArea(P), cx = 0, cy = 0;
+    if (Math.abs(a) < 1e-9) return [state.w / 2, state.d / 2];
+    for (var i = 0; i < P.length; i++) { var p = P[i], q = P[(i + 1) % P.length], f = p[0] * q[1] - q[0] * p[1]; cx += (p[0] + q[0]) * f; cy += (p[1] + q[1]) * f; }
+    return [cx / (6 * a), cy / (6 * a)];
+  }
+  function inPoly(P, x, y) {
+    var c = false;
+    for (var i = 0, j = P.length - 1; i < P.length; j = i++) {
+      var a = P[i], b = P[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  }
+  function segDist(x, y, a, b) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy, t = L ? clamp(((x - a[0]) * dx + (y - a[1]) * dy) / L, 0, 1) : 0;
+    return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+  }
+  function edgeDist(P, x, y) { var m = Infinity; for (var i = 0; i < P.length; i++) m = Math.min(m, segDist(x, y, P[i], P[(i + 1) % P.length])); return m; }
+  // The outline moved inward by f: the flat spot line
+  function inset(P, f) {
+    var n = P.length, sgn = polyArea(P) > 0 ? 1 : -1, lines = [], out = [];
+    for (var i = 0; i < n; i++) {
+      var a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+      var nx = -dy / L * sgn, ny = dx / L * sgn;   // inward normal (plan y runs toward the entry)
+      lines.push({ p: [a[0] + nx * f, a[1] + ny * f], d: [dx / L, dy / L] });
+    }
+    for (var j = 0; j < n; j++) {
+      var l1 = lines[(j - 1 + n) % n], l2 = lines[j], cr = l1.d[0] * l2.d[1] - l1.d[1] * l2.d[0];
+      if (Math.abs(cr) < 1e-9) { out.push(l2.p); continue; }
+      var t = ((l2.p[0] - l1.p[0]) * l2.d[1] - (l2.p[1] - l1.p[1]) * l2.d[0]) / cr;
+      out.push([l1.p[0] + t * l1.d[0], l1.p[1] + t * l1.d[1]]);
+    }
+    return out;
+  }
+  function segsCross(a, b, c, d) {
+    function o(p, q, r) { return Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); }
+    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  }
+  function selfCrossing(P) {
+    var n = P.length;
+    for (var i = 0; i < n; i++) for (var j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segsCross(P[i], P[(i + 1) % n], P[j], P[(j + 1) % n])) return true;
+    }
+    return false;
+  }
+  function letter(i) { return String.fromCharCode(65 + i); }
+  // Custom outlines are kept with their left-most point at x = 0 and back-most at y = 0
+  function normalizeCustom() {
+    var P = state.custom.pts; if (!P || !P.length) return;
+    var mx = Math.min.apply(null, P.map(function (p) { return p[0]; })), my = Math.min.apply(null, P.map(function (p) { return p[1]; }));
+    P.forEach(function (p) { p[0] = snap(p[0] - mx, RULES.precision); p[1] = snap(p[1] - my, RULES.precision); });
+    state.w = Math.max.apply(null, P.map(function (p) { return p[0]; }));
+    state.d = Math.max.apply(null, P.map(function (p) { return p[1]; }));
+  }
+  function setShape(id) {
+    if (id === state.shape) return;
+    if (id === "custom") { state.custom.pts = poly().map(function (p) { return [snap(p[0], RULES.precision), snap(p[1], RULES.precision)]; }); selV = 0; }
+    if (id === "neo" && !(state.neo.leg > 0)) state.neo.leg = Math.min(12, Math.floor(Math.min(state.w, state.d) / 3));
+    state.shape = id;
+    if (id === "custom") normalizeCustom();
+    if (id === "rect") state.square = state.w === state.d && state.square;
+  }
+  function presetCustom(kind) {
+    var w = state.w, d = state.d, h = function (v) { return snap(v, RULES.dragSnap); };
+    if (kind === "l") state.custom.pts = [[0, 0], [w, 0], [w, h(d / 2)], [h(w / 2), h(d / 2)], [h(w / 2), d], [0, d]];
+    else if (kind === "notch") state.custom.pts = [[0, 0], [w, 0], [w, d], [h(w * 0.6), d], [h(w * 0.6), h(d * 0.75)], [h(w * 0.4), h(d * 0.75)], [h(w * 0.4), d], [0, d]];
+    else state.custom.pts = [[0, 0], [w, 0], [w, d], [0, d]];
+    selV = 0; normalizeCustom();
+  }
+  var selV = 0;   // selected corner on a custom outline
+  function shapeName() { return byId(SHAPES, state.shape).name; }
+  function shapeSummary() {
+    var s = fmt(state.w) + " × " + fmt(state.d);
+    if (state.shape === "neo") return s + ", 45° corner " + byId(NEO_CORNERS, state.neo.corner).name.toLowerCase();
+    if (state.shape === "custom") return s + " overall, " + poly().length + " corners";
+    return s;
+  }
+
+  function pointPos() {
+    if (state.point.centered) {
+      if (state.shape === "rect") return { x: state.w / 2, y: state.d / 2 };
+      var c = centroid(poly()); return { x: snap(c[0], RULES.precision), y: snap(c[1], RULES.precision) };
+    }
+    return { x: state.point.x, y: state.point.y };
+  }
+  // The straight stretch of outline lying on one side of the overall box (where a linear drain can run)
+  function wallSeg(wall) {
+    var P = poly(), best = null, eps = 1e-6;
+    for (var i = 0; i < P.length; i++) {
+      var a = P[i], b = P[(i + 1) % P.length], on = false;
+      if (wall === "back") on = Math.abs(a[1]) < eps && Math.abs(b[1]) < eps;
+      if (wall === "front") on = Math.abs(a[1] - state.d) < eps && Math.abs(b[1] - state.d) < eps;
+      if (wall === "left") on = Math.abs(a[0]) < eps && Math.abs(b[0]) < eps;
+      if (wall === "right") on = Math.abs(a[0] - state.w) < eps && Math.abs(b[0] - state.w) < eps;
+      if (!on) continue;
+      var horiz = wall === "back" || wall === "front";
+      var lo = horiz ? Math.min(a[0], b[0]) : Math.min(a[1], b[1]), len = horiz ? Math.abs(a[0] - b[0]) : Math.abs(a[1] - b[1]);
+      if (!best || len > best.len) best = { a: lo, len: len };
+    }
+    return best;
+  }
+  function wallLen(wall) { var s = wallSeg(wall); return s ? s.len : 0; }
+  function wallOk(wall) { return wallLen(wall) >= RULES.linear.minLength + 2 * RULES.linear.endGap; }
   function crossLen(wall) { return wall === "back" || wall === "front" ? state.d : state.w; }
-  function linMaxLen(wall) { return wallLen(wall) - 2 * RULES.linear.endGap; }
+  function linMaxLen(wall) { return Math.max(0, wallLen(wall) - 2 * RULES.linear.endGap); }
   function linStart() {
-    var L = state.linear;
-    return L.centered ? (wallLen(L.wall) - L.length) / 2 : L.start;
+    var L = state.linear, sg = wallSeg(L.wall) || { a: 0, len: 0 };
+    return L.centered ? sg.a + (sg.len - L.length) / 2 : L.start;
+  }
+  function linRange() {   // allowed positions for the drain end, measured from the left or back of the pan
+    var sg = wallSeg(state.linear.wall) || { a: 0, len: 0 }, g = RULES.linear.endGap;
+    return { lo: sg.a + g, hi: sg.a + sg.len - g - state.linear.length };
   }
   // Drain rectangle in plan inches: {x, y, w, h}
   function linRect() {
@@ -444,24 +568,38 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function sizeProblems() {
     var p = [];
     if (sideError(state.w) || sideError(state.d)) p.push("Check the width and depth.");
-    if (state.w * state.d > RULES.size.maxArea) p.push("<strong>Too large to order online.</strong> This pan is " + Math.round(state.w * state.d).toLocaleString() + " sq in; online orders go up to " + RULES.size.maxArea.toLocaleString() + " sq in. Contact KBRS for a quote on this size.");
+    if (state.shape === "neo") {
+      if (state.neo.leg < RULES.size.neoMinLeg) p.push("The angled corner needs at least " + fmt(RULES.size.neoMinLeg) + " each way.");
+      else if (state.neo.leg > Math.min(state.w, state.d)) p.push("The angled corner is bigger than the pan. Make the front wall longer.");
+    }
+    if (state.shape === "custom") {
+      var P = poly();
+      if (P.length < 3) p.push("A shape needs at least 3 corners.");
+      else if (selfCrossing(P)) p.push("<strong>The outline crosses itself.</strong> Move the corners so the sides don\u2019t cross.");
+    }
+    if (panArea() > RULES.size.maxArea) p.push("<strong>Too large to order online.</strong> This pan is " + Math.round(panArea()).toLocaleString() + " sq in; online orders go up to " + RULES.size.maxArea.toLocaleString() + " sq in. Contact KBRS for a quote on this size.");
     return p;
   }
   function pointProblems() {
-    var p = [], pos = pointPos(), m = pointMin();
-    if (pos.x < m - 1e-9 || state.w - pos.x < m - 1e-9 || pos.y < m - 1e-9 || state.d - pos.y < m - 1e-9)
+    var p = [], pos = pointPos(), m = pointMin(), P = poly();
+    if (!inPoly(P, pos.x, pos.y)) { p.push("<strong>The drain is outside the pan.</strong> Move it inside the outline."); return p; }
+    if (edgeDist(P, pos.x, pos.y) < m - 1e-9)
       p.push("<strong>Drain too close to a wall.</strong> The drain center must be at least " + fmt(m) + " from every wall.");
     return p;
   }
   function linearProblems() {
-    var p = [], L = state.linear, max = linMaxLen(L.wall), s = linStart();
+    var p = [], L = state.linear, max = linMaxLen(L.wall), s = linStart(), rg = linRange();
+    if (!wallOk(L.wall)) { p.push("Choose a wall with a straight side long enough for a drain."); return p; }
     if (!(L.length > 0)) p.push("Choose a drain length.");
     else if (L.length > max + 1e-9) p.push("<strong>Drain too long for this wall.</strong> The " + byId(WALLS, L.wall).name.toLowerCase() + " is " + fmt(wallLen(L.wall)) + ", so the longest drain that fits is " + fmt(max) + ".");
     else if (L.length < RULES.linear.minLength) p.push("Shortest drain is " + fmt(RULES.linear.minLength) + ".");
     if (L.fromWall < RULES.linear.minFromWall - 1e-9) p.push("The drain centerline must be at least " + fmt(RULES.linear.minFromWall) + " from the wall.");
     if (L.fromWall > crossLen(L.wall) / 2) p.push("The drain must sit in the half of the pan nearest its wall.");
-    if (!L.centered && L.length <= max + 1e-9 && (s < RULES.linear.endGap - 1e-9 || s + L.length > wallLen(L.wall) - RULES.linear.endGap + 1e-9))
+    if (!L.centered && L.length <= max + 1e-9 && (s < rg.lo - 1e-9 || s > rg.hi + 1e-9))
       p.push("<strong>Drain runs too close to a side wall.</strong> Keep at least " + fmt(RULES.linear.endGap) + " between each end of the drain and the walls.");
+    var R = linRect(), PP = poly();
+    if (![[R.x, R.y], [R.x + R.w, R.y], [R.x, R.y + R.h], [R.x + R.w, R.y + R.h]].every(function (c) { return inPoly(PP, c[0], c[1]); }))
+      p.push("<strong>The drain runs outside the pan.</strong> Shorten it or move it along the wall.");
     return p;
   }
   function shipProblems() {
@@ -480,13 +618,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function stepProblems(id) {
     if (id === "ship") return shipProblems().concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted field."] : []);
     if (id === "drain") return state.drain ? [] : ["Choose a drain."];
-    if (id === "shape") return state.shape === "rect" ? [] : ["Choose a shape."];
     if (id === "size") return sizeProblems().concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted size."] : []);
     if (id === "location") return (state.drain === "point" ? pointProblems() : linearProblems()).concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted field."] : []);
     return [];
   }
   function allValid() {
-    return ["drain", "shape", "size", "location", "ship"].every(function (id) {
+    return ["drain", "size", "location", "ship"].every(function (id) {
       if (id === "size") return !sizeProblems().length;
       if (id === "location") return !(state.drain === "point" ? pointProblems() : linearProblems()).length;
       if (id === "ship") return !shipProblems().length;
@@ -510,8 +647,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function summaryBits() {
     var bits = [], drain = byId(DRAINS, state.drain);
     if (drain) bits.push(drain.name);
-    if (state.step >= 2 && state.shape === "rect") bits.push(fmt(state.w) + " × " + fmt(state.d));
-    if (state.step >= 4 && state.drain === "linear") bits.push(fmt(state.linear.length) + " drain");
+    if (state.step >= 1) bits.push(shapeSummary());
+    if (state.step >= 3 && state.drain === "linear") bits.push(fmt(state.linear.length) + " drain");
     return bits.join(" · ");
   }
 
@@ -519,8 +656,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var id = STEPS[state.step].id;
     $back.disabled = state.step === 0;
     $next.hidden = id === "review";
-    var nextLabel = { drain: "Next: shape", shape: "Next: size", size: "Next: drain details", location: "Next: shipping", ship: "Review" };
-    $form.hidden = state.step < 2;
+    var nextLabel = { drain: "Next: shape and size", size: "Next: drain details", location: "Next: shipping", ship: "Review" };
+    $form.hidden = state.step < 1;
     $next.textContent = nextLabel[id] || "Next";
     $next.disabled = stepProblems(id).length > 0;
     $chosen.textContent = summaryBits();
@@ -533,8 +670,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var id = STEPS[state.step].id;
     // Can't land on a later step if an earlier one isn't finished
     if (state.step > 0 && !state.drain) return go(0);
-    if (state.step > 1 && state.shape !== "rect") return go(1);
-    ({ drain: renderDrain, shape: renderShape, size: renderSize, location: renderLocation, ship: renderShip, review: renderReview })[id]();
+    ({ drain: renderDrain, size: renderSize, location: renderLocation, ship: renderShip, review: renderReview })[id]();
     renderActions();
   }
 
@@ -607,13 +743,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       : '<path d="M10 10L44 35M90 10L56 35M10 70L44 45M90 70L56 45" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/><circle cx="50" cy="40" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="50" cy="40" r="2.5" fill="currentColor"/>';
     return '<svg viewBox="0 0 100 80" aria-hidden="true"><rect x="10" y="10" width="80" height="60" rx="2" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"/>' + lines + "</svg>";
   }
-  function shapeIcon(id) {
-    var edge = 'fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"';
-    if (id === "neo") return '<svg viewBox="0 0 100 80" aria-hidden="true"><path d="M10 10H90V50L70 70H10Z" ' + edge + "/></svg>";
-    if (id === "custom") return '<svg viewBox="0 0 100 80" aria-hidden="true"><path d="M10 10H90V70H58V46H40V70H10Z" ' + edge + ' stroke-dasharray="5 4"/></svg>';
-    return '<svg viewBox="0 0 100 80" aria-hidden="true"><rect x="10" y="10" width="80" height="60" rx="1" ' + edge + "/></svg>";
-  }
-
   /* =====================================================================
      PLAN DRAWING — one function draws the pan for every step.
      mode: "size" (edge handles), "drain" (drag the drain), "ship", "review", "form"
@@ -663,22 +792,45 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
     out.push(dimLine(x0 - 14 * k, y0, x0 - 14 * k, yb, fmt(state.d), dimA, true));
 
-    // pan
-    out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + D + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="1.5"/>');
+
+    // pan outline (any shape)
+    var PP = poly(), panPath = pathOf(PP, X, Y), clipId = "panclip-" + (targetId || "plan");
+    out.push('<clipPath id="' + clipId + '"><path d="' + panPath + '"/></clipPath>');
+    out.push('<path d="' + panPath + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="1.5" stroke-linejoin="round"/>');
 
     // flat spot: a perimeter line on point drains; optional flat areas on linear drains
     var fa = 'fill="none" stroke="var(--accent)" stroke-width="0.6" stroke-dasharray="3 2"';
-    if (state.drain === "point") {
-      // drawn at least 3px in from the edge so it stays visible on very large pans
-      var fs = Math.max(flatW() * s, 3 * k);
-      out.push('<rect x="' + (x0 + fs) + '" y="' + (y0 + fs) + '" width="' + Math.max(0, W - 2 * fs) + '" height="' + Math.max(0, D - 2 * fs) + '" ' + fa + "/>");
-    }
+    // drawn at least 3px in from the edge so it stays visible on very large pans
+    var visFlat = Math.max(flatW(), 3 * k / s), IN = state.drain === "point" ? inset(PP, visFlat) : null;
+    if (IN) out.push('<path d="' + pathOf(IN, X, Y) + '" ' + fa + "/>");
     if (mode !== "size" && state.drain === "linear" && state.linear.flat.on) {
       var lf = state.linear.flat, lfw = lf.width * s, fz = 'fill="var(--accent)" fill-opacity="0.12" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3"';
-      if (lf.sides.back) out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + lfw + '" ' + fz + "/>");
-      if (lf.sides.front) out.push('<rect x="' + x0 + '" y="' + (yb - lfw) + '" width="' + W + '" height="' + lfw + '" ' + fz + "/>");
-      if (lf.sides.left) out.push('<rect x="' + x0 + '" y="' + y0 + '" width="' + lfw + '" height="' + D + '" ' + fz + "/>");
-      if (lf.sides.right) out.push('<rect x="' + (xr - lfw) + '" y="' + y0 + '" width="' + lfw + '" height="' + D + '" ' + fz + "/>");
+      var strips = "";
+      if (lf.sides.back) strips += '<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + lfw + '" ' + fz + "/>";
+      if (lf.sides.front) strips += '<rect x="' + x0 + '" y="' + (yb - lfw) + '" width="' + W + '" height="' + lfw + '" ' + fz + "/>";
+      if (lf.sides.left) strips += '<rect x="' + x0 + '" y="' + y0 + '" width="' + lfw + '" height="' + D + '" ' + fz + "/>";
+      if (lf.sides.right) strips += '<rect x="' + (xr - lfw) + '" y="' + y0 + '" width="' + lfw + '" height="' + D + '" ' + fz + "/>";
+      out.push('<g clip-path="url(#' + clipId + ')">' + strips + "</g>");
+    }
+
+    // side lengths on shaped pans: the neo's front wall and angled side, every side of a custom outline
+    if (state.shape === "neo" && mode !== "drain") {
+      var gl = neoLeg(), fl = state.neo.corner === "fl";
+      var fa0 = fl ? [gl, state.d] : [0, state.d], fa1 = fl ? [state.w, state.d] : [state.w - gl, state.d];
+      out.push(dimLine(X(fa0[0]), yb + 14 * k, X(fa1[0]), yb + 14 * k, fmt(state.w - gl), dimA, false));
+      var mxA = fl ? X(gl / 2) : X(state.w - gl / 2), myA = Y(state.d - gl / 2), off = 12 * k;
+      out.push(tag(mxA + (fl ? -off : off), myA + off, fmt(gl * Math.SQRT2) + " 45°", 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="' + (fl ? "end" : "start") + '"'));
+    }
+    if (state.shape === "custom" && (mode === "size" || mode === "review" || mode === "form")) {
+      var sgnA = polyArea(PP) > 0 ? 1 : -1, la2 = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--ink-2)" text-anchor="middle"';
+      PP.forEach(function (p, i) {
+        var q = PP[(i + 1) % PP.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (len < 0.01) return;
+        // labels sit just inside each side, clear of the + handles and the overall dimensions
+        var nx = -(q[1] - p[1]) / len * sgnA, ny = (q[0] - p[0]) / len * sgnA;   // inward normal
+        var txt = fmt(len), offL = 12 * k + Math.abs(nx) * txt.length * 3.2 * k;
+        out.push(tag(X((p[0] + q[0]) / 2) + nx * offL, Y((p[1] + q[1]) / 2) + ny * offL + 3.5 * k, txt, la2));
+      });
     }
 
     // drain + slope lines
@@ -686,9 +838,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var p = pointPos(), px = X(p.x), py = Y(p.y), r = Math.max(RULES.point.outerDia / 2 * s, 7 * k), bad = pointProblems().length > 0;
       var slopeA = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"';
       // slope sweeps from the flat spot line to the drain
-      var fi = Math.max(flatW() * s, 3 * k);
-      [[x0 + fi, y0 + fi], [xr - fi, y0 + fi], [x0 + fi, yb - fi], [xr - fi, yb - fi]].forEach(function (c) {
-        out.push('<line x1="' + c[0] + '" y1="' + c[1] + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
+      IN.forEach(function (c) {
+        out.push('<line x1="' + X(c[0]) + '" y1="' + Y(c[1]) + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
       });
       // position dims sit outside the pan (bottom and right), with guide lines from the drain center
       var centerGuides = "";
@@ -714,10 +865,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (R.w > R.h) { ly = ly + lh / 2 - t / 2; lh = t; } else { lx = lx + lw / 2 - t / 2; lw = t; }
       var sl = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"', L = state.linear;
       // slope lines from the far corners to the drain ends
-      if (L.wall === "back") out.push(slopeLines([[x0, yb], [xr, yb]], [[lx, ly + lh / 2], [lx + lw, ly + lh / 2]], sl));
-      if (L.wall === "front") out.push(slopeLines([[x0, y0], [xr, y0]], [[lx, ly + lh / 2], [lx + lw, ly + lh / 2]], sl));
-      if (L.wall === "left") out.push(slopeLines([[xr, y0], [xr, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
-      if (L.wall === "right") out.push(slopeLines([[x0, y0], [x0, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
+      // slope lines from the far side of the outline to the drain ends
+      var far = farCorners(PP, L.wall);
+      if (L.wall === "back" || L.wall === "front") out.push(slopeLines([[X(far[0][0]), Y(far[0][1])], [X(far[1][0]), Y(far[1][1])]], [[lx, ly + lh / 2], [lx + lw, ly + lh / 2]], sl));
+      else out.push(slopeLines([[X(far[0][0]), Y(far[0][1])], [X(far[1][0]), Y(far[1][1])]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
       // drain dims sit outside the pan: position + length chained along one edge, wall offset along the other
       if (showDims(mode)) {
         var st = linStart();
@@ -766,9 +917,28 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
     }
 
-    // size handles
+    // size handles (per shape)
     if (mode === "size") {
-      out.push(handle("w", xr, cy, "Width handle") + handle("d", cx, yb, "Depth handle") + handle("wd", xr, yb, "Corner handle"));
+      if (state.shape === "rect") {
+        out.push(handle("w", xr, cy, "Width handle") + handle("d", cx, yb, "Depth handle") + handle("wd", xr, yb, "Corner handle"));
+      } else if (state.shape === "neo") {
+        var g2 = neoLeg(), left = state.neo.corner === "fl";
+        var wy2 = left ? cy : Y((state.d - g2) / 2), dx2 = left ? X(g2 + (state.w - g2) / 2) : X((state.w - g2) / 2);
+        var ax2 = left ? X(g2 / 2) : X(state.w - g2 / 2), ay2 = Y(state.d - g2 / 2);
+        out.push(handle("w", xr, wy2, "Width handle") + handle("d", dx2, yb, "Depth handle") + handle("leg", ax2, ay2, "Angled side handle"));
+      } else {
+        var la3 = 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="600" fill="var(--ink)" text-anchor="middle"';
+        PP.forEach(function (p, i) {
+          var q = PP[(i + 1) % PP.length];
+          out.push(addHandle(i, X((p[0] + q[0]) / 2), Y((p[1] + q[1]) / 2)));
+        });
+        var cen = centroid(PP);
+        PP.forEach(function (p, i) {
+          var vx = X(p[0]), vy = Y(p[1]), dxc = vx - X(cen[0]), dyc = vy - Y(cen[1]), dl = Math.hypot(dxc, dyc) || 1;
+          out.push(vertexHandle(i, vx, vy, i === selV));
+          out.push(tag(vx + dxc / dl * 18 * k, vy + dyc / dl * 18 * k + 4 * k, letter(i), la3));
+        });
+      }
     }
 
     svg.innerHTML = out.join("");
@@ -776,6 +946,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     svg.querySelectorAll(".drag").forEach(bindDrag);
   }
   function showDims(mode) { return mode === "drain" || mode === "review" || mode === "form"; }
+  function pathOf(P, X, Y) { return P.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + " " + Y(p[1]); }).join("") + "Z"; }
+  // The two outline corners farthest from the drain wall, at each end
+  function farCorners(P, wall) {
+    var key = { back: function (p) { return p[1]; }, front: function (p) { return -p[1]; }, left: function (p) { return p[0]; }, right: function (p) { return -p[0]; } }[wall];
+    var along = wall === "back" || wall === "front" ? 0 : 1;
+    var top = Math.max.apply(null, P.map(key)), cand = P.filter(function (p) { return key(p) > top - Math.max(state.w, state.d) * 0.25; });
+    cand.sort(function (a, b) { return a[along] - b[along]; });
+    return [cand[0], cand[cand.length - 1]];
+  }
 
   function dimLine(xa, ya, xb, yb2, text, attrs, vertical) {
     var a = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--ink-2)" stroke-width="1" marker-start="url(#tick)" marker-end="url(#tick)"/>';
@@ -806,6 +985,17 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return '<line x1="' + froms[0][0] + '" y1="' + froms[0][1] + '" x2="' + tos[0][0] + '" y2="' + tos[0][1] + '" ' + attrs + '/>' +
       '<line x1="' + froms[1][0] + '" y1="' + froms[1][1] + '" x2="' + tos[1][0] + '" y2="' + tos[1][1] + '" ' + attrs + "/>";
   }
+  function vertexHandle(i, x, y, on) {
+    var r = 8 * k;
+    return '<g class="drag" tabindex="0" role="slider" aria-label="Corner ' + letter(i) + '" data-drag="v' + i + '"><circle cx="' + x + '" cy="' + y + '" r="' + 20 * k + '" fill="transparent"/>' +
+      '<rect class="knob" x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + 2 * k + '" fill="' + (on ? "var(--accent)" : "var(--surface)") + '" stroke="var(--accent)" stroke-width="' + 2 * k + '"/></g>';
+  }
+  function addHandle(i, x, y) {
+    var r = 7 * k;
+    return '<g class="drag" tabindex="0" role="button" aria-label="Add a corner on side ' + letter(i) + '" data-drag="a' + i + '"><circle cx="' + x + '" cy="' + y + '" r="' + 16 * k + '" fill="transparent"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="' + 1.25 * k + '" stroke-dasharray="2 2"/>' +
+      '<path d="M' + (x - r * 0.55) + " " + y + "H" + (x + r * 0.55) + "M" + x + " " + (y - r * 0.55) + "V" + (y + r * 0.55) + '" stroke="var(--accent)" stroke-width="' + 1.5 * k + '"/></g>';
+  }
   function handle(kind, x, y, name) {
     var r = 10 * k, sw = 2.5 * k;
     var knob = kind === "wd"
@@ -825,12 +1015,19 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     g.addEventListener("pointerdown", function (e) {
       e.preventDefault();
       var start = toPlan(svg, e);
+      if (kind.charAt(0) === "a") {   // drag a "+" to pull out a new corner
+        var ai = +kind.slice(1), P0 = state.custom.pts, q0 = P0[ai], q1 = P0[(ai + 1) % P0.length];
+        P0.splice(ai + 1, 0, [snap((q0[0] + q1[0]) / 2, RULES.dragSnap), snap((q0[1] + q1[1]) / 2, RULES.dragSnap)]);
+        kind = "v" + (ai + 1);
+      }
+      if (kind.charAt(0) === "v") { selV = +kind.slice(1); }
       drag = { kind: kind, id: e.pointerId, start: start, orig: kind === "point" ? pointPos() : kind === "linear" ? { s: linStart() } : null };
       if (kind === "point") { state.point.x = drag.orig.x; state.point.y = drag.orig.y; state.point.centered = false; }
       if (kind === "linear") { state.linear.start = drag.orig.s; state.linear.centered = false; }
       svg.setPointerCapture(e.pointerId);
     });
     g.addEventListener("keydown", function (e) {
+      if (kind.charAt(0) === "a") return;
       var step = e.shiftKey ? 1 : 1 / RULES.precision, dx = 0, dy = 0;
       if (e.key === "ArrowRight") dx = step; else if (e.key === "ArrowLeft") dx = -step;
       else if (e.key === "ArrowDown") dy = step; else if (e.key === "ArrowUp") dy = -step; else return;
@@ -842,24 +1039,32 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   // Moves by dx/dy inches from the CURRENT state (keyboard) or from drag origin (pointer)
   function applyMove(kind, dx, dy, den, fromOrig) {
+    if (kind.charAt(0) === "v") { var vp = state.custom.pts[+kind.slice(1)]; vp[0] = Math.max(0, snap(vp[0] + dx, den)); vp[1] = Math.max(0, snap(vp[1] + dy, den)); return; }
+    if (kind === "leg") { state.neo.leg = clamp(snap(state.neo.leg + (state.neo.corner === "fl" ? dx - dy : -dx - dy) / 2, den), RULES.size.neoMinLeg, Math.min(state.w, state.d)); return; }
     if (kind === "w" || kind === "wd") { state.w = clamp(snap(state.w + dx, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
     if (kind === "d" || kind === "wd") { state.d = clamp(snap(state.d + dy, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; }
     if (kind === "point") {
-      var base = fromOrig || pointPos(), m = pointMin();
+      var base = fromOrig || pointPos(), m = pointMin(), PP = poly();
+      var nx = clamp(snap(base.x + dx, den), Math.min(m, state.w / 2), Math.max(state.w - m, state.w / 2));
+      var ny = clamp(snap(base.y + dy, den), Math.min(m, state.d / 2), Math.max(state.d - m, state.d / 2));
+      var ok = function (x, y) { return inPoly(PP, x, y) && edgeDist(PP, x, y) >= m - 1e-9; };
       state.point.centered = false;
-      state.point.x = clamp(snap(base.x + dx, den), Math.min(m, state.w / 2), Math.max(state.w - m, state.w / 2));
-      state.point.y = clamp(snap(base.y + dy, den), Math.min(m, state.d / 2), Math.max(state.d - m, state.d / 2));
+      // on shaped pans the drain stops at the outline instead of passing through a notch or the angle
+      if (state.shape === "rect" || ok(nx, ny)) { state.point.x = nx; state.point.y = ny; }
+      else if (ok(nx, state.point.y)) state.point.x = nx;
+      else if (ok(state.point.x, ny)) state.point.y = ny;
     }
     if (kind === "linear") {
       var L = state.linear, along = (L.wall === "back" || L.wall === "front") ? dx : dy;
-      var b = fromOrig ? fromOrig.s : linStart(), g = RULES.linear.endGap;
+      var b = fromOrig ? fromOrig.s : linStart(), rg = linRange();
       L.centered = false;
-      L.start = clamp(snap(b + along, den), g, Math.max(g, wallLen(L.wall) - g - L.length));
+      L.start = clamp(snap(b + along, den), rg.lo, Math.max(rg.lo, rg.hi));
     }
   }
   function finishMove(kind, refocus) {
     syncLocationFields();
-    if (kind === "w" || kind === "d" || kind === "wd") { setField("w", state.w); setField("d", state.d); }
+    if (kind === "w" || kind === "d" || kind === "wd" || kind === "leg") { setField("w", state.w); setField("d", state.d); setField("nf", state.w - neoLeg()); }
+    if (kind.charAt(0) === "v") { var cv = state.custom.pts[selV]; if (cv) { setField("vx", cv[0]); setField("vy", cv[1]); } }
     drawPlan(planMode, !!drag);
     refreshLive();
     if (refocus) { var again = document.querySelector('[data-drag="' + kind + '"]'); if (again) again.focus(); }
@@ -869,7 +1074,17 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (!drag || e.pointerId !== drag.id) return;
     var svg = document.getElementById("plan"); if (!svg) return;
     var p = toPlan(svg, e), kind = drag.kind;
-    if (kind === "w" || kind === "d" || kind === "wd") {
+    if (kind.charAt(0) === "v") {
+      // corners follow the pointer and snap into line with their neighbours
+      var Pv = state.custom.pts, i = +kind.slice(1), pr2 = Pv[(i - 1 + Pv.length) % Pv.length], nx2 = Pv[(i + 1) % Pv.length];
+      var vx = snap(p.x, RULES.dragSnap), vy = snap(p.y, RULES.dragSnap), sn = 0.75;
+      [pr2, nx2].forEach(function (o) { if (Math.abs(vx - o[0]) < sn) vx = o[0]; if (Math.abs(vy - o[1]) < sn) vy = o[1]; });
+      Pv[i] = [vx, vy];
+    } else if (kind === "leg") {
+      // the angled side slides along its 45° normal; the cut is measured the same distance each way
+      var raw = state.neo.corner === "fl" ? state.d - (p.y - p.x) : state.w + state.d - (p.x + p.y);
+      state.neo.leg = clamp(snap(raw, RULES.dragSnap), RULES.size.neoMinLeg, Math.min(state.w, state.d));
+    } else if (kind === "w" || kind === "d" || kind === "wd") {
       // edge handles set the size directly from the pointer
       if (kind !== "d") { state.w = clamp(snap(p.x, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
       if (kind !== "w") { state.d = clamp(snap(p.y, RULES.dragSnap), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; }
@@ -881,6 +1096,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
     var kind = drag.kind; drag = null;
+    if (kind.charAt(0) === "v" || kind.charAt(0) === "a") { normalizeCustom(); renderSize(); refreshLive(); return; }
     drawPlan(planMode, false);
     refreshLive();
   }
@@ -903,53 +1119,106 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
 
   /* =====================================================================
-     STEP 2 · Shape
-     ===================================================================== */
-  function renderShape() {
-    live = null; planMode = null;
-    $step.innerHTML = '<div><h2>Choose your shape.</h2><p class="lede">Pick the outline closest to your shower floor. You’ll enter exact sizes next.</p></div>' +
-      cards(SHAPES, state.shape, shapeIcon, "shape");
-    $step.querySelectorAll("[data-shape]").forEach(function (b) {
-      b.addEventListener("click", function () { state.shape = b.dataset.shape; save(); render(); });
-    });
-  }
-
-  /* =====================================================================
-     STEP 3 · Size
+     STEP 2 · Shape and size
      ===================================================================== */
   function renderSize() {
+    var S = state.shape, fields;
+    if (S === "neo") {
+      var g = neoLeg(), sideWord = state.neo.corner === "fl" ? "Left" : "Right";
+      fields =
+        '<div class="group"><span class="label">Angled corner</span>' + seg("neocorner", NEO_CORNERS, state.neo.corner) + "</div>" +
+        numField("w", "Width", "back wall, full length", state.w) +
+        numField("d", "Depth", (state.neo.corner === "fl" ? "right" : "left") + " wall, full length", state.d) +
+        numField("nf", "Front wall", "straight part at the entry, up to the angle", state.w - g) +
+        '<div class="readout"><span class="small">Worked out from your sizes (45° angle)</span>' +
+          '<span class="big" id="neoangle"></span><span class="small" id="neoside"></span></div>';
+    } else if (S === "custom") {
+      var P = poly(); if (selV >= P.length) selV = 0;
+      fields =
+        '<div class="group"><span class="label">Start from</span>' + seg("preset", [{ id: "rect", name: "Rectangle" }, { id: "l", name: "L-shape" }, { id: "notch", name: "Notch" }], "") + "</div>" +
+        '<div class="group"><span class="label">Corner ' + letter(selV) + ' <span class="sub">tap a corner on the drawing to pick it</span></span>' +
+          numField("vx", "From left", "", P[selV][0]) + numField("vy", "From back", "", P[selV][1]) +
+          '<button type="button" class="btn small" id="delpt"' + (P.length <= 3 ? " disabled" : "") + ">Remove corner " + letter(selV) + "</button></div>" +
+        '<div class="group"><span class="label">Side lengths</span><div class="tablewrap"><table class="specs"><tbody id="sides"></tbody></table></div></div>';
+    } else {
+      fields =
+        numField("w", "Width", "left to right", state.w) +
+        numField("d", "Depth", "back to front", state.d) +
+        '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>";
+    }
+    var hint = {
+      rect: "Drag the handles for a rough size, then type exact numbers.",
+      neo: "Drag the handles for a rough size, or drag the angled side. The angled side is always 45°, so it’s worked out for you.",
+      custom: "Drag any corner to move it. Drag a + on a side to add a corner. Corners snap into line with their neighbours."
+    }[S];
     $step.innerHTML =
-      '<div><h2>Enter your pan size.</h2><p class="lede">Enter the finished outside size in inches. Drag the handles for a rough size, then type exact numbers. Fractions down to 1/32″ are fine: 59 1/2, 59-1/2 or 59.5.</p></div>' +
+      '<div><h2>Shape and size</h2><p class="lede">Pick the outline of your shower floor, then enter the finished outside sizes in inches. Fractions down to 1/32″ are fine: 59 1/2, 59-1/2 or 59.5.</p></div>' +
+      '<div class="group">' + seg("shape", SHAPES, S) + "</div>" +
       '<div class="work"><div>' + planHtml("plan") +
-        '<p class="hint">' + (state.drain === "point" ? "The dashed line is the " + fmt(flatW()) + " flat border around the edge. " : "") + 'Drag the handles. Dragging moves in 1/4″ steps. On a computer, select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
-        '<div class="fields">' +
-          numField("w", "Width", "left to right, along the back wall", state.w) +
-          numField("d", "Depth", "back wall to front entry", state.d) +
-          '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>" +
+        '<p class="hint">' + (state.drain === "point" ? "The dashed line is the " + fmt(flatW()) + " flat border. " : "") + hint +
+        " Dragging moves in 1/4″ steps; on a computer, select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>" +
+        '<div class="fields">' + fields +
           '<div class="readout"><span class="big" id="readout"></span><span class="small" id="area"></span></div>' +
           '<div id="alerts"></div>' +
         "</div></div>" + rulesBox(["size"]);
 
-    bindNum("w", function () { return state.w; }, function (v) { state.w = v; if (state.square) { state.d = v; setField("d", v); } }, sideError);
-    bindNum("d", function () { return state.d; }, function (v) { state.d = v; if (state.square) { state.w = v; setField("w", v); } }, sideError);
-    document.getElementById("square").addEventListener("change", function (e) {
-      state.square = e.target.checked;
-      if (state.square) { state.d = state.w; setField("d", state.d); }
-      refreshLive();
-    });
+    bindSeg("shape", function (v) { setShape(v); renderSize(); refreshLive(); });
+    if (S === "rect" || S === "neo") {
+      bindNum("w", function () { return state.w; }, function (v) { state.w = v; if (state.square && S === "rect") { state.d = v; setField("d", v); } if (S === "neo") setField("nf", state.w - neoLeg()); }, sideError);
+      bindNum("d", function () { return state.d; }, function (v) { state.d = v; if (state.square && S === "rect") { state.w = v; setField("w", v); } }, sideError);
+    }
+    if (S === "rect") {
+      document.getElementById("square").addEventListener("change", function (e) {
+        state.square = e.target.checked;
+        if (state.square) { state.d = state.w; setField("d", state.d); }
+        refreshLive();
+      });
+    }
+    if (S === "neo") {
+      bindSeg("neocorner", function (v) { state.neo.corner = v; renderSize(); refreshLive(); });
+      bindNum("nf", function () { return state.w - neoLeg(); }, function (v) { state.neo.leg = state.w - v; }, function (v) {
+        var leg = state.w - v;
+        if (v < 0 || v >= state.w) return "Use 0 to " + fmt(state.w) + ".";
+        if (leg < RULES.size.neoMinLeg) return "The angle needs at least " + fmt(RULES.size.neoMinLeg) + " each way, so the front wall can be up to " + fmt(state.w - RULES.size.neoMinLeg) + ".";
+        if (leg > state.d) return "That angle is deeper than the pan. Use at least " + fmt(state.w - state.d) + ".";
+        return "";
+      });
+    }
+    if (S === "custom") {
+      bindSeg("preset", function (v) { presetCustom(v); renderSize(); refreshLive(); });
+      bindNum("vx", function () { return poly()[selV][0]; }, function (v) { state.custom.pts[selV][0] = v; }, function (v) { return v < 0 ? "Use 0 or more." : ""; });
+      bindNum("vy", function () { return poly()[selV][1]; }, function (v) { state.custom.pts[selV][1] = v; }, function (v) { return v < 0 ? "Use 0 or more." : ""; });
+      ["vx", "vy"].forEach(function (id) { document.getElementById("in-" + id).addEventListener("change", function () { normalizeCustom(); renderSize(); refreshLive(); }); });
+      document.getElementById("delpt").addEventListener("click", function () {
+        if (state.custom.pts.length <= 3) return;
+        state.custom.pts.splice(selV, 1); selV = Math.max(0, selV - 1); normalizeCustom(); renderSize(); refreshLive();
+      });
+    }
     live = function () {
       if (!drag) drawPlan("size", false);
-      var area = state.w * state.d;
-      document.getElementById("readout").textContent = fmt(state.w) + " × " + fmt(state.d);
-      document.getElementById("area").textContent = "Width × depth · " + (area / 144).toFixed(1) + " sq ft (" + Math.round(area).toLocaleString() + " sq in)";
-      document.getElementById("alerts").innerHTML = alertsHtml(state.w * state.d > RULES.size.maxArea ? sizeProblems().slice(-1) : []);
+      var area = panArea();
+      document.getElementById("readout").textContent = fmt(state.w) + " × " + fmt(state.d) + (S === "rect" ? "" : " overall");
+      document.getElementById("area").textContent = (S === "rect" ? "Width × depth · " : "Floor area · ") + (area / 144).toFixed(1) + " sq ft (" + Math.round(area).toLocaleString() + " sq in)";
+      if (S === "neo") {
+        var lg = neoLeg();
+        document.getElementById("neoangle").textContent = "Angled side " + fmt(lg * Math.SQRT2);
+        document.getElementById("neoside").textContent = (state.neo.corner === "fl" ? "Left" : "Right") + " wall up to the angle: " + fmt(Math.max(0, state.d - lg)) + " · front wall: " + fmt(Math.max(0, state.w - lg));
+      }
+      if (S === "custom") {
+        var P = poly();
+        document.getElementById("sides").innerHTML = P.map(function (p, i) {
+          var q = P[(i + 1) % P.length];
+          return "<tr><td>" + letter(i) + "–" + letter((i + 1) % P.length) + "</td><td>" + fmt(Math.hypot(q[0] - p[0], q[1] - p[1])) + "</td></tr>";
+        }).join("");
+      }
+      document.getElementById("alerts").innerHTML = alertsHtml(sizeProblems().filter(function (m) { return m.indexOf("Check the") !== 0; }));
     };
     drawPlan("size", false);
     live();
   }
 
   /* =====================================================================
-     STEP 4 · Drain details (point or linear)
+     STEP 3 · Drain details (point or linear)
      ===================================================================== */
   function renderLocation() {
     if (state.drain === "point") renderPoint(); else renderLinear();
@@ -997,8 +1266,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       renderPoint(); refreshLive();
     });
     var m = pointMin();
-    bindNum("px", function () { return pointPos().x; }, function (v) { P.centered = false; P.x = v; }, function (v) { return v < m || state.w - v < m ? "Keep the drain center " + fmt(m) + " or more from each wall (" + fmt(m) + " to " + fmt(state.w - m) + ")." : ""; });
-    bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return v < m || state.d - v < m ? "Keep the drain center " + fmt(m) + " or more from each wall (" + fmt(m) + " to " + fmt(state.d - m) + ")." : ""; });
+    function centerCheck(x, y) {
+      var PP = poly();
+      if (!inPoly(PP, x, y)) return "That puts the drain outside the pan.";
+      return edgeDist(PP, x, y) < m - 1e-9 ? "Keep the drain center " + fmt(m) + " or more from every wall." : "";
+    }
+    bindNum("px", function () { return pointPos().x; }, function (v) { P.centered = false; P.x = v; }, function (v) { return centerCheck(v, pointPos().y); });
+    bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return centerCheck(pointPos().x, v); });
     live = function () {
       if (!drag) drawPlan("drain", false);
       document.getElementById("alerts").innerHTML = alertsHtml(pointProblems());
@@ -1008,7 +1282,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
 
   function renderLinear() {
-    var L = state.linear, max = linMaxLen(L.wall);
+    var L = state.linear;
+    if (!wallOk(L.wall)) { var okW = WALLS.filter(function (w) { return wallOk(w.id); })[0]; if (okW) { L.wall = okW.id; L.centered = true; } }
+    if (L.length > linMaxLen(L.wall)) { var fit0 = RULES.linear.lengths.filter(function (n) { return n <= linMaxLen(L.wall); }); if (fit0.length) { L.length = fit0[fit0.length - 1]; L.other = false; } }
+    var max = linMaxLen(L.wall);
     var lengthOpts = RULES.linear.lengths.map(function (n) { return { id: n, name: n + "″", disabled: n > max + 1e-9 }; });
     lengthOpts.push({ id: "other", name: "Other" });
     $step.innerHTML =
@@ -1016,7 +1293,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to slide it along the wall. On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
         '<div class="fields">' +
           '<div class="group"><span class="label">Drain type</span>' + seg("ltype", RULES.linear.types, L.type) + "</div>" +
-          '<div class="group"><span class="label">Runs along</span>' + seg("wall", WALLS, L.wall) + "</div>" +
+          '<div class="group"><span class="label">Runs along</span>' + seg("wall", WALLS.map(function (w) { return { id: w.id, name: w.name, disabled: !wallOk(w.id) }; }), L.wall) + "</div>" +
           '<div class="group"><span class="label">Drain length <span class="sub">longest that fits this wall: ' + fmt(max) + "</span></span>" + seg("length", lengthOpts, L.other ? "other" : L.length, "lengths") +
             '<div id="otherlen"' + (L.other ? "" : " hidden") + ">" + numField("ll", "Other length", "", L.length) + "</div></div>" +
           numField("lw", "From wall to drain centerline", "", L.fromWall) +
@@ -1060,8 +1337,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       return "";
     });
     bindNum("ls", function () { return linStart(); }, function (v) { L.centered = false; L.start = v; }, function (v) {
-      var g = RULES.linear.endGap, hi = wallLen(L.wall) - g - L.length;
-      return v < g || v > hi ? "Use " + fmt(g) + " to " + fmt(Math.max(g, hi)) + " so the drain clears both side walls." : "";
+      var rg = linRange();
+      return v < rg.lo || v > rg.hi ? "Use " + fmt(rg.lo) + " to " + fmt(Math.max(rg.lo, rg.hi)) + " so the drain clears both side walls." : "";
     });
     live = function () {
       if (!drag) drawPlan("drain", false);
@@ -1092,7 +1369,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
 
   /* =====================================================================
-     STEP 5 · Shipping
+     STEP 4 · Shipping
      ===================================================================== */
   function renderShip() {
     var S = state.ship, pr = production(), ax = longAxis(), wallWord = ax === "w" ? "left wall" : "back wall";
@@ -1127,8 +1404,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
      ===================================================================== */
   var showInternal = true;
   function customerRows() {
-    var drain = byId(DRAINS, state.drain), rows = [["Product", drain ? drain.name : "\u2014"], ["Shape", "Square / Rectangle"],
-      ["Size (W \u00d7 D)", fmt(state.w) + " \u00d7 " + fmt(state.d), true], ["Slope", RULES.slope]];
+    var drain = byId(DRAINS, state.drain), rows = [["Product", drain ? drain.name : "\u2014"], ["Shape", shapeName()],
+      ["Size (W \u00d7 D)", fmt(state.w) + " \u00d7 " + fmt(state.d) + (state.shape === "rect" ? "" : " overall"), true], ["Slope", RULES.slope]];
+    if (state.shape === "neo") {
+      rows.push(["Angled corner", byId(NEO_CORNERS, state.neo.corner).name + ", 45\u00b0"]);
+      rows.push(["Front wall (straight)", fmt(state.w - neoLeg()), true]);
+      rows.push(["Angled side", fmt(neoLeg() * Math.SQRT2), true]);
+    }
+    if (state.shape === "custom") rows.push(["Sides", poly().map(function (p, i, P) { var q = P[(i + 1) % P.length]; return letter(i) + "\u2013" + letter((i + 1) % P.length) + " " + fmt(Math.hypot(q[0] - p[0], q[1] - p[1])); }).join(", "), true]);
     if (state.drain === "point") {
       var p = pointPos();
       rows.push(["Drain model", byId(RULES.point.models, state.point.model).name]);
@@ -1211,17 +1494,24 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function closeForm() { $sheet.hidden = true; document.body.style.overflow = ""; $form.focus(); }
 
   /* =====================================================================
-     STEP 6 · Review
+     STEP 5 · Review
      ===================================================================== */
   function specs() {
     var drain = byId(DRAINS, state.drain), rows = [
       ["product", drain ? drain.name : ""],
-      ["shape", "Square / Rectangle"],
+      ["shape", shapeName()],
       ["width_in", fmt(state.w)],
       ["depth_in", fmt(state.d)],
-      ["area_sq_in", Math.round(state.w * state.d)],
+      ["area_sq_in", Math.round(panArea())],
       ["slope", RULES.slope]
     ];
+    if (state.shape === "neo") {
+      rows.push(["neo_corner", byId(NEO_CORNERS, state.neo.corner).name]);
+      rows.push(["neo_cut_each_way_in", n3(neoLeg())]);
+      rows.push(["neo_angled_side_in", n3(Math.round(neoLeg() * Math.SQRT2 * 1000) / 1000)]);
+      rows.push(["front_wall_straight_in", fmt(state.w - neoLeg())]);
+    }
+    if (state.shape === "custom") rows.push(["outline_points_in", poly().map(function (p, i) { return letter(i) + "(" + n3(p[0]) + ", " + n3(p[1]) + ")"; }).join(" ")]);
     if (state.drain === "point") {
       var p = pointPos();
       var tt = t2();
@@ -1274,8 +1564,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         '<div class="fields">' +
           '<dl class="summary">' +
             row("Product", drain.name, "", stepIndex("drain")) +
-            row("Shape", "Square / Rectangle", "", stepIndex("shape")) +
-            row("Size", fmt(state.w) + " \u00d7 " + fmt(state.d), (state.w * state.d / 144).toFixed(1) + " sq ft \u00b7 slopes " + RULES.slope, stepIndex("size")) +
+            row("Shape and size", shapeName(), shapeSummary() + " \u00b7 " + (panArea() / 144).toFixed(1) + " sq ft \u00b7 slopes " + RULES.slope, stepIndex("size")) +
             row("Drain", drainLine, drainSub, stepIndex("location")) +
             row(state.drain === "point" ? "Flat border" : "Flat areas", state.drain === "point" ? fmt(flatW()) + (state.point.flatCustom ? " custom" : " standard") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
