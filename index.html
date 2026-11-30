@@ -127,6 +127,7 @@ p { margin: 0; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.sizeline { margin: 0; font-family: var(--font-mono); font-size: clamp(18px, 2.4vw, 22px); font-weight: 500; font-variant-numeric: tabular-nums; }
 .readout { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 2px; }
 .readout .big { font-family: var(--font-mono); font-size: clamp(16px, 2.2vw, 20px); font-weight: 500; font-variant-numeric: tabular-nums; }
 .readout .small { font-size: 13px; color: var(--ink-2); }
@@ -595,7 +596,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function sizeProblems() {
     var p = [];
-    if (sideError(state.w) || sideError(state.d)) p.push("Check the width and depth.");
+    if (sideError(state.w) || sideError(state.d)) p.push("Check the length and width.");
     if (state.shape === "neo") {
       if (state.neo.gx < RULES.size.neoMinLeg || state.neo.gy < RULES.size.neoMinLeg) p.push("The angled corner needs at least " + fmt(RULES.size.neoMinLeg) + " each way.");
       else if (state.neo.gx > state.w || state.neo.gy > state.d) p.push("The angled corner is bigger than the pan. Make the straight walls longer.");
@@ -870,8 +871,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         if (len < 0.01) return;
         // each side's length sits just outside it
         var nx = (q[1] - p[1]) / len * sgnA, ny = -(q[0] - p[0]) / len * sgnA;   // outward normal
-        var txt = fmt(len), offL = 9 * k + Math.abs(nx) * txt.length * 3.2 * k + Math.abs(ny) * 3 * k;
-        out.push(tag(X((p[0] + q[0]) / 2) + nx * offL, Y((p[1] + q[1]) / 2) + ny * offL + 3.5 * k, txt, la2.replace('fill="var(--ink-2)"', 'fill="var(--ink)"')));
+        var txt = fmt(len), la4 = la2.replace('fill="var(--ink-2)"', 'fill="var(--ink)"'), mxs = X((p[0] + q[0]) / 2), mys = Y((p[1] + q[1]) / 2);
+        if (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0]) * 1.5) {
+          // upright sides: the label runs along the side, so it stays clear of the overall dimension
+          out.push('<g transform="translate(' + (mxs + nx * 13 * k) + " " + mys + ') rotate(-90)">' + tag(0, 3.5 * k, txt, la4) + "</g>");
+        } else {
+          var offL = 9 * k + Math.abs(nx) * txt.length * 3.2 * k + Math.abs(ny) * 3 * k;
+          out.push(tag(mxs + nx * offL, mys + ny * offL + 3.5 * k, txt, la4));
+        }
       });
       out.push(cornerMarks(PP, X, Y));
     }
@@ -963,24 +970,24 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // size editing: drag the sides themselves (they highlight on hover and while dragging)
     if (mode === "size") {
       if (state.shape === "rect") {
-        out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the width"));
-        out.push(edgeHandle("d", x0, yb, xr, yb, "Front side: drag to change the depth"));
-        out.push(edgeHandle("wl", x0, y0, x0, yb, "Left side: drag to change the width"));
-        out.push(edgeHandle("dt", x0, y0, xr, y0, "Back side: drag to change the depth"));
+        out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the length"));
+        out.push(edgeHandle("d", x0, yb, xr, yb, "Front side: drag to change the width"));
+        out.push(edgeHandle("wl", x0, y0, x0, yb, "Left side: drag to change the length"));
+        out.push(edgeHandle("dt", x0, y0, xr, y0, "Back side: drag to change the width"));
       } else if (state.shape === "neo") {
         var nc = neoCut();
         if (state.neo.corner === "fl") {
-          out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the width"));
-          out.push(edgeHandle("d", X(nc.x), yb, xr, yb, "Front side: drag to change the depth"));
+          out.push(edgeHandle("w", xr, y0, xr, yb, "Right side: drag to change the length"));
+          out.push(edgeHandle("d", X(nc.x), yb, xr, yb, "Front side: drag to change the width"));
           out.push(edgeHandle("leg", X(nc.x), yb, x0, Y(state.d - nc.y), "Angled side: drag to make the angle bigger or smaller"));
-          out.push(edgeHandle("wl", x0, y0, x0, Y(state.d - nc.y), "Left side: drag to change the width"));
+          out.push(edgeHandle("wl", x0, y0, x0, Y(state.d - nc.y), "Left side: drag to change the length"));
         } else {
-          out.push(edgeHandle("w", xr, y0, xr, Y(state.d - nc.y), "Right side: drag to change the width"));
-          out.push(edgeHandle("d", x0, yb, X(state.w - nc.x), yb, "Front side: drag to change the depth"));
+          out.push(edgeHandle("w", xr, y0, xr, Y(state.d - nc.y), "Right side: drag to change the length"));
+          out.push(edgeHandle("d", x0, yb, X(state.w - nc.x), yb, "Front side: drag to change the width"));
           out.push(edgeHandle("leg", xr, Y(state.d - nc.y), X(state.w - nc.x), yb, "Angled side: drag to make the angle bigger or smaller"));
-          out.push(edgeHandle("wl", x0, y0, x0, yb, "Left side: drag to change the width"));
+          out.push(edgeHandle("wl", x0, y0, x0, yb, "Left side: drag to change the length"));
         }
-        out.push(edgeHandle("dt", x0, y0, xr, y0, "Back side: drag to change the depth"));
+        out.push(edgeHandle("dt", x0, y0, xr, y0, "Back side: drag to change the width"));
       } else {
         PP.forEach(function (p, i) {
           var q = PP[(i + 1) % PP.length];
@@ -1314,8 +1321,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var nc0 = neoCut(), sideWord = state.neo.corner === "fl" ? "Left" : "Right";
       fields =
         '<div class="group"><span class="label">Angled corner</span>' + seg("neocorner", NEO_CORNERS, state.neo.corner) + "</div>" +
-        numField("w", "Width", "back wall, full length", state.w) +
-        numField("d", "Depth", "full length, back to front", state.d) +
+        numField("w", "Length", "back wall, full length", state.w) +
+        numField("d", "Width", "full length, back to front", state.d) +
         numField("nf", "Front wall", "straight part at the entry, up to the angle", state.w - nc0.x) +
         numField("ns", sideWord + " wall", "straight part from the back, up to the angle", state.d - nc0.y) +
         '<label class="check"><input type="checkbox" id="lock45"' + (state.neo.lock ? " checked" : "") + "> Keep the angle at 45°</label>" +
@@ -1333,8 +1340,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           P.map(function (p, i) { var q = P[(i + 1) % P.length]; return numField("sl" + i, letter(i) + "\u2013" + letter((i + 1) % P.length), "", Math.hypot(q[0] - p[0], q[1] - p[1])); }).join("") + "</div>";
     } else {
       fields =
-        numField("w", "Width", "left to right", state.w) +
-        numField("d", "Depth", "back to front", state.d) +
+        numField("w", "Length", "left to right", state.w) +
+        numField("d", "Width", "back to front", state.d) +
         '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>";
     }
     var hint = {
@@ -1343,12 +1350,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       custom: "Drag any side or corner to adjust shape."
     }[S];
     $step.innerHTML =
-      '<div><h2>Shape and size</h2><p class="lede">Pick the outline of your shower floor, then enter the finished outside sizes in inches. Fractions down to 1/32″ are fine: 59 1/2, 59-1/2 or 59.5.</p></div>' +
+      '<div><h2>Shape and size</h2><p class="lede">Measure your shower area from stud to stud, enter your length &amp; width.</p></div>' +
       '<div class="group">' + seg("shape", SHAPES, S) + "</div>" +
+      '<p class="sizeline" id="readout" aria-live="polite"></p>' +
       '<div class="work"><div>' + planHtml("plan") +
         '<p class="hint">' + hint + "</p></div>" +
         '<div class="fields">' + fields +
-          '<div class="readout"><span class="big" id="readout"></span><span class="small" id="area"></span></div>' +
           '<div id="alerts"></div>' +
         "</div></div>" + rulesBox(["size"]);
 
@@ -1413,8 +1420,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     live = function () {
       if (!drag) drawPlan("size", false);
       var area = panArea();
-      document.getElementById("readout").textContent = fmt(state.w) + " × " + fmt(state.d) + (S === "rect" ? "" : " overall");
-      document.getElementById("area").textContent = (S === "rect" ? "Width × depth · " : "Floor area · ") + (area / 144).toFixed(1) + " sq ft (" + Math.round(area).toLocaleString() + " sq in)";
+      document.getElementById("readout").textContent = fmt(state.w) + " \u00d7 " + fmt(state.d) + " (" + Math.round(area).toLocaleString() + " sq in)";
       if (S === "neo") {
         var gc2 = neoCut();
         document.getElementById("neoangle").textContent = fmt(Math.hypot(gc2.x, gc2.y));
@@ -1618,7 +1624,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   var showInternal = true;
   function customerRows() {
     var drain = byId(DRAINS, state.drain), rows = [["Product", drain ? drain.name : "\u2014"], ["Shape", shapeName()],
-      ["Size (W \u00d7 D)", fmt(state.w) + " \u00d7 " + fmt(state.d) + (state.shape === "rect" ? "" : " overall"), true], ["Slope", RULES.slope]];
+      ["Size (L \u00d7 W)", fmt(state.w) + " \u00d7 " + fmt(state.d) + (state.shape === "rect" ? "" : " overall"), true], ["Slope", RULES.slope]];
     if (state.shape === "neo") {
       var gc3 = neoCut();
       rows.push(["Angled corner", byId(NEO_CORNERS, state.neo.corner).name]);
