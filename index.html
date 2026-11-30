@@ -831,10 +831,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // rows outside the pan: custom side labels sit closest, then drain measurements, then the overall size
     var isC = state.shape === "custom", dr = (isC ? 40 : 16) * k, ovr = (isC ? 42 : 14) * k;
     // overall dimensions
-    out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
+    if (!isC) out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
     // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
     var bRight = state.shape === "neo" && state.neo.corner === "fl", bx0 = bRight ? xr + (showDims(mode) ? 46 : 14) * k : x0 - ovr;
-    out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
+    if (!isC) out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
     // circled letters name each measurement: A = length, B = width (matching the fields)
     if (state.shape === "rect" || state.shape === "neo") {
       out.push(dimBadge(cx, y0 - ovr - 26 * k, "A"));
@@ -886,18 +886,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       PP.forEach(function (p, i) {
         var q = PP[(i + 1) % PP.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
         if (len < 0.01) return;
-        // each side's length sits just outside it
+        // each side gets its own dimension line, set out from the side with extension lines (CAD style)
         var nx = (q[1] - p[1]) / len * sgnA, ny = -(q[0] - p[0]) / len * sgnA;   // outward normal
-        var txt = fmt(len), la4 = la2.replace('fill="var(--ink-2)"', 'fill="var(--ink)"'), mxs = X((p[0] + q[0]) / 2), mys = Y((p[1] + q[1]) / 2);
-        if (Math.abs(q[1] - p[1]) > Math.abs(q[0] - p[0]) * 1.5) {
-          // upright sides: the label runs along the side, so it stays clear of the overall dimension
-          var offV = 13 * k + (len * s < txt.length * 6.4 * k + 34 * k ? 24 * k : 0);   // short side: step out past the corner letters
-          out.push('<g transform="translate(' + (mxs + nx * offV) + " " + mys + ') rotate(-90)">' + tag(0, 3.5 * k, txt, la4) + "</g>");
-        } else {
-          var offL = 9 * k + Math.abs(nx) * txt.length * 3.2 * k + Math.abs(ny) * 3 * k;
-          if (len * s < txt.length * 6.4 * k + 34 * k) offL += 24 * k;   // short side: step out past the corner letters
-          out.push(tag(mxs + nx * offL, mys + ny * offL + 3.5 * k, txt, la4));
-        }
+        out.push(alignedDim(X(p[0]), Y(p[1]), X(q[0]), Y(q[1]), nx, ny, 20 * k, fmt(len)));
       });
       out.push(cornerMarks(PP, X, Y));
     }
@@ -968,7 +959,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var ang = Math.atan2(fy - qy, fx - qx), r2 = RULES.T2.drain2 / 2 * s, ex = qx + Math.cos(ang) * r2, ey = qy + Math.sin(ang) * r2;
       out.push('<circle cx="' + qx + '" cy="' + qy + '" r="' + RULES.T2.drain1 / 2 * s + '" fill="none" stroke="var(--warn)" stroke-width="1"/>');
       out.push('<line x1="' + ex + '" y1="' + ey + '" x2="' + fx + '" y2="' + fy + '" stroke="var(--warn)" stroke-width="1.25" marker-end="url(#wtick)"/>');
-      out.push(tag((ex + fx) / 2, (ey + fy) / 2 - 5 * k, "run " + n3(Math.round(tt.run * 1000) / 1000) + "\u2033", 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--warn)" text-anchor="middle"'));
+      out.push(tag((ex + fx) / 2, (ey + fy) / 2 - 5 * k, "run " + n3(Math.round(tt.run * 1000) / 1000) + "\u2033", 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--warn)" text-anchor="middle"', "var(--pan)"));
     }
 
     // shipping cut / tiling line
@@ -1020,8 +1011,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           if (bl < 1e-6) { bx = -c.u[1]; by = c.u[0]; bl = 1; }
           var dxc = (c.convex ? -bx : bx) / bl, dyc = (c.convex ? -by : by) / bl, dl = 1;
           var vx = X(p[0]), vy = Y(p[1]);
-          out.push(vertexHandle(i, vx, vy, i === selV));
-          out.push(tag(vx + dxc / dl * 17 * k, vy + dyc / dl * 17 * k + 4 * k, letter(i), la3 + (i === selV ? ' fill="var(--accent)"' : "")));
+          out.push(vertexHandle(i, vx, vy, i === selV, vx + dxc / dl * 17 * k, vy + dyc / dl * 17 * k));
         });
       }
     }
@@ -1055,12 +1045,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (!r) return;
     (svg.querySelector("[data-rot]") || svg).querySelectorAll("text").forEach(function (t) {
       var x = +t.getAttribute("x") || 0, y = +t.getAttribute("y") || 0, fs = parseFloat(t.getAttribute("font-size")) || 12;
-      var own = /rotate\(-90\)/.test((t.parentNode.getAttribute && t.parentNode.getAttribute("transform")) || "") ? -90 : 0;
+      var par = t.parentNode, rm = par.hasAttribute && !par.hasAttribute("data-rot") ? /rotate\((-?[\d.]+)/.exec(par.getAttribute("transform") || "") : null, own = rm ? +rm[1] : 0;   // the view rotation itself doesn't count
       // free-standing labels (corner letters, angled side, drain offsets) stay level
       if (t.hasAttribute("paint-order") && !own) { t.setAttribute("transform", "rotate(" + (-r) + " " + x + " " + (y - fs * 0.35) + ")"); return; }
       // dimension labels follow their line, but never read upside down
       var fin = ((own + r) % 360 + 360) % 360;
-      if (fin === 90 || fin === 180) t.setAttribute("transform", "rotate(180 " + x + " " + (y - fs * 0.35) + ")");
+      if (fin >= 90 - 1e-6 && fin < 270 - 1e-6) t.setAttribute("transform", "rotate(180 " + x + " " + (y - fs * 0.35) + ")");
     });
   }
   function showDims(mode) { return mode === "drain" || mode === "review" || mode === "form"; }
@@ -1094,7 +1084,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var dUB = ((aB - aU) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI), sweep = dUB < dUW ? 1 : 0;
       var span = sweep ? dUW : 2 * Math.PI - dUW, large = span > Math.PI ? 1 : 0;
       out += '<path d="M' + sx + " " + sy + "A" + rr + " " + rr + " 0 " + large + " " + sweep + " " + ex + " " + ey + '" fill="none" stroke="var(--accent)" stroke-width="1.25"/>';
-      out += tag(vx + bx * (rr + 13 * k), vy + by * (rr + 13 * k) + 3.5 * k, angleText(c.inside), 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--accent)" text-anchor="middle"');
+      out += tag(vx + bx * (rr + 13 * k), vy + by * (rr + 13 * k) + 3.5 * k, angleText(c.inside), 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--accent)" text-anchor="middle"', "var(--pan)");
     });
     return out;
   }
@@ -1128,10 +1118,25 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (n > 3 && Ln > 1e-9 && Math.abs(ux * nx / Ln + uy * ny / Ln) < 1e-3) { var j2 = (i + 2) % n; P[j2] = [P[j2][0] + dx, P[j2][1] + dy]; }
     normalizeCustom();
   }
+  // A dimension line parallel to a side, set out by `off`, with extension lines and a label that never reads upside down
+  function alignedDim(x1, y1, x2, y2, nx, ny, off, text) {
+    var gap = 3 * k, a1 = [x1 + nx * off, y1 + ny * off], a2 = [x2 + nx * off, y2 + ny * off];
+    var ext = 'stroke="var(--ink-2)" stroke-width="0.75"';
+    var outS = '<line x1="' + (x1 + nx * gap) + '" y1="' + (y1 + ny * gap) + '" x2="' + (a1[0] + nx * gap) + '" y2="' + (a1[1] + ny * gap) + '" ' + ext + "/>" +
+      '<line x1="' + (x2 + nx * gap) + '" y1="' + (y2 + ny * gap) + '" x2="' + (a2[0] + nx * gap) + '" y2="' + (a2[1] + ny * gap) + '" ' + ext + "/>" +
+      '<line x1="' + a1[0] + '" y1="' + a1[1] + '" x2="' + a2[0] + '" y2="' + a2[1] + '" stroke="var(--ink-2)" stroke-width="1" marker-start="url(#tick)" marker-end="url(#tick)"/>';
+    var ang = Math.atan2(a2[1] - a1[1], a2[0] - a1[0]) * 180 / Math.PI;
+    if (ang > 90) ang -= 180; else if (ang <= -90) ang += 180;
+    var mx = (a1[0] + a2[0]) / 2, my = (a1[1] + a2[1]) / 2, fs = 10.5 * k, bw = text.length * 6.4 * k + 8, bh = 15 * k;
+    var len = Math.hypot(a2[0] - a1[0], a2[1] - a1[1]), push = len < bw + 6 ? bh : 0;   // too short for the label: it sits just outside the line
+    return outS + '<g transform="translate(' + (mx + nx * push) + " " + (my + ny * push) + ") rotate(" + ang + ')">' +
+      '<rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/>' +
+      '<text x="0" y="' + 3.6 * k + '" font-family="var(--font-mono)" font-size="' + fs + '" font-weight="500" fill="var(--ink)" text-anchor="middle">' + text + "</text></g>";
+  }
   function dimBadge(x, y, letterText) {
     var r = 8 * k;
     return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--accent)"/>' +
-      tag(x, y + 3.6 * k, letterText, 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="700" fill="var(--surface)" text-anchor="middle"').replace('stroke="var(--pan)"', 'stroke="var(--accent)"');
+      tag(x, y + 3.6 * k, letterText, 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="700" fill="var(--surface)" text-anchor="middle"', "var(--accent)");
   }
   function pathOf(P, X, Y) { return P.map(function (p, i) { return (i ? "L" : "M") + X(p[0]) + " " + Y(p[1]); }).join("") + "Z"; }
   // The two outline corners farthest from the drain wall, at each end
@@ -1166,16 +1171,21 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return line + '<g transform="translate(' + tx + " " + cy + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 3.8 * k + '" ' + attrs + ">" + text + "</text></g>";
   }
   function guide(xa, ya, xb, yb2) { return '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--accent)" stroke-width="0.75" stroke-opacity="0.6" stroke-dasharray="3 3"/>'; }
-  function tag(x, y, text, attrs) { return '<text x="' + x + '" y="' + y + '" ' + attrs + ' paint-order="stroke" stroke="var(--pan)" stroke-width="' + 3 * k + '">' + text + "</text>"; }
+  // label with a thin outline in the colour behind it, so lines under it don't cut through; labels inside the pan pass the pan colour
+  function tag(x, y, text, attrs, halo) { return '<text x="' + x + '" y="' + y + '" ' + attrs + ' paint-order="stroke" stroke="' + (halo || "var(--bg)") + '" stroke-width="' + 3 * k + '">' + text + "</text>"; }
   function tagV(x, y, text, attrs) { return '<g transform="translate(' + x + " " + y + ') rotate(-90)">' + tag(0, 4 * k, text, attrs) + "</g>"; }
   function slopeLines(froms, tos, attrs) {
     return '<line x1="' + froms[0][0] + '" y1="' + froms[0][1] + '" x2="' + tos[0][0] + '" y2="' + tos[0][1] + '" ' + attrs + '/>' +
       '<line x1="' + froms[1][0] + '" y1="' + froms[1][1] + '" x2="' + tos[1][0] + '" y2="' + tos[1][1] + '" ' + attrs + "/>";
   }
-  function vertexHandle(i, x, y, on) {
+  // A corner: its letter bubble sits just outside the corner, and the corner or the bubble can be dragged
+  function vertexHandle(i, x, y, on, bx, by) {
+    var r = 8 * k;
     return '<g class="drag vtx' + (on ? " on" : "") + '" tabindex="0" role="slider" aria-label="Corner ' + letter(i) + '" data-drag="v' + i + '" style="cursor:move">' +
       '<circle cx="' + x + '" cy="' + y + '" r="' + 13 * k + '" fill="transparent"/>' +
-      '<circle class="dot" cx="' + x + '" cy="' + y + '" r="' + 4 * k + '" fill="var(--accent)"/></g>';
+      '<circle class="dot" cx="' + x + '" cy="' + y + '" r="' + 4 * k + '" fill="var(--accent)"/>' +
+      '<circle cx="' + bx + '" cy="' + by + '" r="' + (on ? r + 2 * k : r) + '" fill="var(--accent)"' + (on ? ' stroke="var(--ink)" stroke-width="' + 1.5 * k + '"' : "") + "/>" +
+      tag(bx, by + 3.6 * k, letter(i), 'font-family="var(--font-body)" font-size="' + 10.5 * k + '" font-weight="700" fill="var(--surface)" text-anchor="middle"', "var(--accent)") + "</g>";
   }
   function edgeHandle(kind, x1, y1, x2, y2, label) {
     var horiz = Math.abs(y2 - y1) < 0.5, vert = Math.abs(x2 - x1) < 0.5, on = drag && drag.kind === kind;
@@ -1222,7 +1232,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
       if (kind.charAt(0) === "v") { selV = +kind.slice(1); }
       var orig = kind === "point" ? pointPos() : kind === "linear" ? { s: linStart() } : kind === "leg" ? { gx: neoCut().x, gy: neoCut().y }
-        : kind.charAt(0) === "e" ? state.custom.pts.map(function (q) { return [q[0], q[1]]; }) : null;
+        : kind.charAt(0) === "e" ? state.custom.pts.map(function (q) { return [q[0], q[1]]; })
+        : kind.charAt(0) === "v" ? state.custom.pts[+kind.slice(1)].slice() : null;
       if (kind === "wl" || kind === "dt") orig = { w: state.w, d: state.d, x0: view.x0, y0: view.y0, raw: rawPt(svg, e) };
       drag = { kind: kind, id: e.pointerId, start: start, orig: orig };
       if (kind === "point") { state.point.x = drag.orig.x; state.point.y = drag.orig.y; state.point.centered = false; }
@@ -1283,7 +1294,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (kind.charAt(0) === "v") {
       // corners follow the pointer and snap into line with their neighbours
       var Pv = state.custom.pts, i = +kind.slice(1), pr2 = Pv[(i - 1 + Pv.length) % Pv.length], nx2 = Pv[(i + 1) % Pv.length];
-      var sp = snap45(Pv, i, p.x, p.y);
+      var sp = snap45(Pv, i, drag.orig[0] + p.x - drag.start.x, drag.orig[1] + p.y - drag.start.y);
       Pv[i] = [snap(sp[0], RULES.precision), snap(sp[1], RULES.precision)];
     } else if (kind === "leg") {
       // the angled side slides parallel to itself; both cuts grow or shrink by the same amount
