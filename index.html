@@ -1,0 +1,508 @@
+<title>ShowerSlope Configurator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one narrow working column (max 880px). Step rail on top, the current step's choices, a sticky action bar at the bottom. */
+:root {
+  --bg: #f3f4f1;
+  --surface: #ffffff;
+  --ink: #1b2227;
+  --ink-2: #57626a;
+  --line: #d5d9d6;
+  --accent: #1f5f8b;
+  --accent-soft: #e3eef6;
+  --pan: #dfe3e0;
+  --pan-edge: #47525a;
+  --warn: #9a5b00;
+  --warn-soft: #fbf1df;
+  --bad: #a3271b;
+  --font-display: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
+    --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc;
+    --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
+  --accent: #6fb0de; --accent-soft: #1d3442; --pan: #2a3438; --pan-edge: #aab6bc;
+  --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 0;
+}
+.wrap { max-width: 880px; margin: 0 auto; }
+h1, h2 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; margin: 0; letter-spacing: 0.01em; }
+h1 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
+h2 { font-size: clamp(1.6rem, 4vw, 2.1rem); line-height: 1.15; }
+p { margin: 0; }
+.lede { color: var(--ink-2); max-width: 62ch; }
+.topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.version { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+
+/* Step rail */
+.rail { list-style: none; padding: 0; margin: 14px 0 22px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.rail li { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
+.rail li::before { content: ""; height: 4px; border-radius: 2px; background: var(--line); }
+.rail li.done::before { background: var(--accent); opacity: 0.45; }
+.rail li.current::before { background: var(--accent); }
+.rail li.current { color: var(--ink); font-weight: 600; }
+.rail li.later { opacity: 0.6; }
+.rail span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: clamp(18px, 4vw, 32px); display: flex; flex-direction: column; gap: 20px; }
+
+/* Choice cards */
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.choice { position: relative; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 16px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; min-height: 44px; }
+.choice:hover:not(:disabled) { border-color: var(--accent); }
+.choice[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice:disabled { cursor: not-allowed; opacity: 0.6; }
+.choice svg { width: 100%; max-width: 150px; height: 96px; align-self: center; }
+.choice .name { font-family: var(--font-display); font-weight: 600; font-size: 1.2rem; line-height: 1.2; }
+.choice .desc { font-size: 13.5px; color: var(--ink-2); }
+.badge { position: absolute; top: 10px; right: 10px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--bg); color: var(--ink-2); border: 1px solid var(--line); }
+.note { font-size: 13.5px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 14px; }
+
+/* Size step */
+.size-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 720px) { .size-grid { grid-template-columns: minmax(0, 1fr); } }
+.stage { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.stage svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.handle { cursor: grab; }
+.handle:active { cursor: grabbing; }
+.handle:focus { outline: none; }
+.handle:focus-visible .knob { stroke-width: 4; }
+.hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+.fields { display: flex; flex-direction: column; gap: 16px; }
+.field label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.field .sub { font-weight: 400; color: var(--ink-2); font-size: 12.5px; }
+.inputrow { display: flex; gap: 6px; align-items: stretch; }
+.inputrow input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 17px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.inputrow input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.inputrow input[aria-invalid="true"] { border-color: var(--bad); }
+.step-btn { width: 44px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 20px; cursor: pointer; }
+.step-btn:hover { border-color: var(--accent); }
+.echo { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); margin-top: 4px; min-height: 1.4em; }
+.echo.err { color: var(--bad); }
+.check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; min-height: 44px; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.readout { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 2px; }
+.readout .big { font-family: var(--font-mono); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.readout .small { font-size: 13px; color: var(--ink-2); }
+.alert { padding: 12px 14px; border-radius: 8px; font-size: 14px; background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); }
+.alert strong { color: var(--warn); }
+
+details.rules { font-size: 13px; color: var(--ink-2); }
+details.rules summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+details.rules ul { margin: 6px 0 0; padding-left: 18px; }
+details.rules code { font-family: var(--font-mono); }
+
+/* Placeholder step */
+.placeholder { display: flex; flex-direction: column; gap: 12px; }
+.summary { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14.5px; }
+.summary dt { color: var(--ink-2); }
+.summary dd { margin: 0; font-weight: 600; }
+
+/* Action bar */
+.actions { position: sticky; bottom: 0; margin: 20px calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 0; padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line); }
+.actions .inner { max-width: 880px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+.chosen { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn { min-height: 46px; padding: 0 20px; border-radius: 8px; font: 600 15px var(--font-body); cursor: pointer; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn:focus-visible, .choice:focus-visible, .step-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+@media (max-width: 480px) { .btn { padding: 0 14px; } .rail { font-size: 11px; } }
+@media (prefers-reduced-motion: no-preference) { .pan-group { transition: transform 0.18s ease; } }
+</style>
+
+<div class="wrap">
+  <div class="topbar">
+    <h1>KBRS ShowerSlope · Custom pan</h1>
+    <span class="version">Prototype v0.1 <button class="linkish" id="reset" type="button">Start over</button></span>
+  </div>
+  <ol class="rail" id="rail" aria-label="Steps"></ol>
+  <main id="step" class="panel" aria-live="polite"></main>
+</div>
+<div class="actions">
+  <div class="inner">
+    <button class="btn" id="back" type="button">Back</button>
+    <div class="chosen" id="chosen"></div>
+    <button class="btn primary" id="next" type="button">Next</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Rules (placeholders until KBRS confirms) ---------- */
+  var RULES = {
+    precision: 32,          // smallest fraction customers can enter: 1/32"
+    dragSnap: 4,            // drag snaps to 1/4"; type for finer sizes
+    stepButton: 8,          // the − / + buttons move 1/8" (shop tolerance)
+    minSide: 24,            // PLACEHOLDER
+    maxSide: 144,           // PLACEHOLDER
+    maxArea: 14000          // sq in self-serve limit, from the earlier configurator
+  };
+
+  var STEPS = [
+    { id: "drain", label: "Drain type" },
+    { id: "shape", label: "Shape" },
+    { id: "size", label: "Size" },
+    { id: "location", label: "Drain location", later: true },
+    { id: "review", label: "Review", later: true }
+  ];
+
+  var DRAINS = [
+    { id: "point", name: "ShowerSlope Point Drain", desc: "A single round drain. You place it anywhere the rules allow." },
+    { id: "linear", name: "ShowerSlope Linear Drain", desc: "A long channel drain along one wall or across the floor." }
+  ];
+
+  var SHAPES = [
+    { id: "rect", name: "Square / Rectangle", desc: "Four square corners. Enter width and depth." },
+    { id: "neo", name: "Neo-angle", desc: "An angled corner at the entry.", later: true },
+    { id: "custom", name: "Custom shape", desc: "L-shapes, notches and any other outline.", later: true }
+  ];
+
+  /* ---------- State ---------- */
+  var KEY = "kbrs-showerslope-v01";
+  var state = { step: 0, drain: null, shape: null, w: 60, d: 36, square: false };
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved) Object.assign(state, saved); } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  /* ---------- Fractions ---------- */
+  function snap(v, den) { return Math.round(v * den) / den; }
+  function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+  function fmt(v) {
+    var n = Math.round(v * RULES.precision), whole = Math.floor(n / RULES.precision), rem = n % RULES.precision;
+    if (!rem) return whole + "″";
+    var g = gcd(rem, RULES.precision);
+    return (whole ? whole + " " : "") + (rem / g) + "/" + (RULES.precision / g) + "″";
+  }
+  // Accepts 59.5 · 59 1/2 · 59-1/2 · 59 1/2" · 1/2
+  function parse(text) {
+    var s = String(text).trim().replace(/["″”]|in(ches)?$/gi, "").trim();
+    if (!s) return null;
+    var m;
+    if ((m = s.match(/^(\d+(?:\.\d+)?)$/))) return parseFloat(m[1]);
+    if ((m = s.match(/^(\d+)\s*[- ]\s*(\d+)\s*\/\s*(\d+)$/))) return +m[1] + (+m[2] / +m[3]);
+    if ((m = s.match(/^(\d+)\s*\/\s*(\d+)$/))) return +m[1] / +m[2];
+    return NaN;
+  }
+  function sideError(v) {
+    if (v < RULES.minSide) return "Minimum is " + fmt(RULES.minSide) + ".";
+    if (v > RULES.maxSide) return "Maximum is " + fmt(RULES.maxSide) + ".";
+    return "";
+  }
+
+  /* ---------- Rendering ---------- */
+  var $step = document.getElementById("step"), $rail = document.getElementById("rail");
+  var $back = document.getElementById("back"), $next = document.getElementById("next"), $chosen = document.getElementById("chosen");
+
+  function renderRail() {
+    $rail.innerHTML = STEPS.map(function (s, i) {
+      var cls = i < state.step ? "done" : i === state.step ? "current" : s.later ? "later" : "";
+      return '<li class="' + cls + '"' + (i === state.step ? ' aria-current="step"' : "") + "><span>" + s.label + (s.later ? " (next build)" : "") + "</span></li>";
+    }).join("");
+  }
+
+  function drainIcon(id) {
+    var slot = id === "linear"
+      ? '<rect x="22" y="16" width="56" height="7" rx="3.5" fill="currentColor"/>'
+      : '<circle cx="50" cy="40" r="7" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="50" cy="40" r="2.5" fill="currentColor"/>';
+    var lines = id === "linear"
+      ? '<path d="M10 64L22 23M90 64L78 23" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>'
+      : '<path d="M10 10L44 35M90 10L56 35M10 70L44 45M90 70L56 45" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/>';
+    return '<svg viewBox="0 0 100 80" aria-hidden="true"><rect x="10" y="10" width="80" height="60" rx="2" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"/>' + lines + slot + "</svg>";
+  }
+  function shapeIcon(id) {
+    var edge = 'fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"';
+    if (id === "neo") return '<svg viewBox="0 0 100 80" aria-hidden="true"><path d="M10 10H90V50L70 70H10Z" ' + edge + "/></svg>";
+    if (id === "custom") return '<svg viewBox="0 0 100 80" aria-hidden="true"><path d="M10 10H90V70H58V46H40V70H10Z" ' + edge + ' stroke-dasharray="5 4"/></svg>';
+    return '<svg viewBox="0 0 100 80" aria-hidden="true"><rect x="10" y="10" width="80" height="60" rx="1" ' + edge + "/></svg>";
+  }
+
+  function cards(list, current, iconFn, field) {
+    return '<div class="choices" role="radiogroup">' + list.map(function (o) {
+      return '<button type="button" class="choice" role="radio" data-' + field + '="' + o.id + '" aria-checked="' + (current === o.id) + '"' + (o.later ? " disabled" : "") + ">" +
+        (o.later ? '<span class="badge">Next build</span>' : "") + iconFn(o.id) +
+        '<span class="name">' + o.name + '</span><span class="desc">' + o.desc + "</span></button>";
+    }).join("") + "</div>";
+  }
+
+  function renderDrain() {
+    $step.innerHTML = '<div><h2>Choose your drain.</h2><p class="lede">Every custom ShowerSlope pan slopes 2% to the drain. Pick the drain type you’re installing.</p></div>' +
+      cards(DRAINS, state.drain, drainIcon, "drain") +
+      '<p class="note">Need a standard size? Standard pans have a fixed drain location and are sold as regular products. This configurator is for custom pans only, even when the size matches a standard.</p>';
+    $step.querySelectorAll("[data-drain]").forEach(function (b) {
+      b.addEventListener("click", function () { state.drain = b.dataset.drain; save(); render(); });
+    });
+  }
+
+  function renderShape() {
+    $step.innerHTML = '<div><h2>Choose your shape.</h2><p class="lede">Pick the outline closest to your shower floor. You’ll enter exact sizes next.</p></div>' +
+      cards(SHAPES, state.shape, shapeIcon, "shape");
+    $step.querySelectorAll("[data-shape]").forEach(function (b) {
+      b.addEventListener("click", function () { state.shape = b.dataset.shape; save(); render(); });
+    });
+  }
+
+  /* ---------- Size step with drag handles ---------- */
+  var VB_W = 400, VB_H = 300, M = 52, view = null, drag = null, k = 1;
+
+  function fitView(w, d) {
+    // 0.8 leaves room to drag the pan bigger before it reaches the edge
+    var s = 0.8 * Math.min((VB_W - 2 * M) / w, (VB_H - 2 * M) / d);
+    return { s: s, x0: (VB_W - w * s) / 2, y0: (VB_H - d * s) / 2 };
+  }
+
+  function renderSize() {
+    $step.innerHTML =
+      '<div><h2>Enter your pan size.</h2><p class="lede">Enter the finished outside size of the pan in inches. Drag the handles for a rough size, then type the exact numbers. Fractions down to 1/32″ are fine (59 1/2, 59-1/2 or 59.5).</p></div>' +
+      '<div class="size-grid">' +
+        '<div><div class="stage"><svg id="draw" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>' +
+        '<p class="hint">Drag the round handles. Dragging moves in 1/4″ steps; select a handle and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+        '<div class="fields">' +
+          field("w", "Width", "left to right, along the back wall") +
+          field("d", "Depth", "back wall to front entry") +
+          '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>" +
+          '<div class="readout"><span class="big" id="readout"></span><span class="small" id="area"></span></div>' +
+          '<div id="limit"></div>' +
+        "</div>" +
+      "</div>" +
+      '<details class="rules"><summary>Test rules in this version (placeholders)</summary><ul>' +
+        "<li>Smallest fraction: <code>1/32″</code>. Shop tolerance: <code>1/8″</code>.</li>" +
+        "<li>Each side: <code>" + fmt(RULES.minSide) + "</code> to <code>" + fmt(RULES.maxSide) + "</code> (placeholder, needs KBRS numbers).</li>" +
+        "<li>Self-serve size limit: <code>" + RULES.maxArea.toLocaleString() + " sq in</code> (from the earlier configurator).</li>" +
+      "</ul></details>";
+
+    function field(id, label, sub) {
+      return '<div class="field"><label for="in-' + id + '">' + label + ' <span class="sub">' + sub + "</span></label>" +
+        '<div class="inputrow"><button type="button" class="step-btn" data-step="' + id + '" data-dir="-1" aria-label="' + label + ' minus 1/8 inch">−</button>' +
+        '<input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false">' +
+        '<button type="button" class="step-btn" data-step="' + id + '" data-dir="1" aria-label="' + label + ' plus 1/8 inch">+</button></div>' +
+        '<div class="echo" id="echo-' + id + '"></div></div>';
+    }
+
+    var inW = document.getElementById("in-w"), inD = document.getElementById("in-d");
+    inW.value = fmt(state.w).replace("″", ""); inD.value = fmt(state.d).replace("″", "");
+
+    [["w", inW], ["d", inD]].forEach(function (pair) {
+      var key = pair[0], input = pair[1], echo = document.getElementById("echo-" + key);
+      function commit(final) {
+        var v = parse(input.value);
+        if (v === null) { input.setAttribute("aria-invalid", "true"); echo.className = "echo err"; echo.textContent = "Enter a size."; return; }
+        if (isNaN(v)) { input.setAttribute("aria-invalid", "true"); echo.className = "echo err"; echo.textContent = "Use a number like 59.5 or 59 1/2."; return; }
+        var snapped = snap(v, RULES.precision), err = sideError(snapped);
+        input.setAttribute("aria-invalid", err ? "true" : "false");
+        echo.className = err ? "echo err" : "echo";
+        echo.textContent = err || ("= " + fmt(snapped) + (snapped !== v ? "  (rounded to nearest 1/32″)" : ""));
+        setDim(key, snapped, false);
+        if (final && !err) input.value = fmt(snapped).replace("″", "");
+      }
+      input.addEventListener("input", function () { commit(false); });
+      input.addEventListener("change", function () { commit(true); });
+      input.addEventListener("keydown", function (e) { if (e.key === "Enter") { commit(true); input.blur(); } });
+    });
+
+    $step.querySelectorAll("[data-step]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var key = b.dataset.step, v = snap(state[key] + (+b.dataset.dir) / RULES.stepButton, RULES.precision);
+        setDim(key, clampSide(v), true);
+      });
+    });
+
+    document.getElementById("square").addEventListener("change", function (e) {
+      state.square = e.target.checked;
+      if (state.square) setDim("d", state.w, true); else { save(); update(); }
+    });
+
+    view = fitView(state.w, state.d);
+    drawPan();
+    update();
+  }
+
+  function clampSide(v) { return Math.min(RULES.maxSide, Math.max(RULES.minSide, v)); }
+
+  function setDim(key, v, syncInput) {
+    state[key] = v;
+    if (state.square) { state[key === "w" ? "d" : "w"] = v; syncInput = true; }
+    save();
+    if (syncInput) {
+      ["w", "d"].forEach(function (k) {
+        var el = document.getElementById("in-" + k), echo = document.getElementById("echo-" + k);
+        if (el && document.activeElement !== el) { el.value = fmt(state[k]).replace("″", ""); el.setAttribute("aria-invalid", "false"); }
+        if (echo && document.activeElement !== el) { echo.className = "echo"; echo.textContent = ""; }
+      });
+    }
+    if (!drag) view = fitView(state.w, state.d);
+    drawPan();
+    update();
+  }
+
+  function drawPan() {
+    var svg = document.getElementById("draw");
+    if (!svg) return;
+    var s = view.s, x0 = view.x0, y0 = view.y0, W = state.w * s, D = state.d * s;
+    var xr = x0 + W, yb = y0 + D, cx = x0 + W / 2, cy = y0 + D / 2;
+    // k converts screen pixels to drawing units, so text and handles stay finger-sized on a phone
+    k = Math.max(0.8, Math.min(1.6, VB_W / (svg.clientWidth || VB_W)));
+    var label = 'font-family="var(--font-body)" font-size="' + (11 * k) + '" fill="var(--ink-2)" text-anchor="middle" letter-spacing="1.2"';
+    var dim = 'font-family="var(--font-mono)" font-size="' + (13 * k) + '" font-weight="500" fill="var(--ink)" text-anchor="middle"';
+    var arrow = 'stroke="var(--ink-2)" stroke-width="1" marker-start="url(#tick)" marker-end="url(#tick)"';
+    svg.innerHTML =
+      '<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker></defs>' +
+      '<text x="' + cx + '" y="' + (y0 - 30) + '" ' + label + ">BACK WALL</text>" +
+      '<text x="' + cx + '" y="' + (yb + 40) + '" ' + label + ">FRONT / ENTRY</text>" +
+      '<line x1="' + x0 + '" y1="' + (y0 - 14) + '" x2="' + xr + '" y2="' + (y0 - 14) + '" ' + arrow + "/>" +
+      '<rect x="' + (cx - bw(state.w) / 2) + '" y="' + (y0 - 14 - 11 * k) + '" width="' + bw(state.w) + '" height="' + 22 * k + '" fill="var(--bg)"/>' +
+      '<text x="' + cx + '" y="' + (y0 - 14 + 4.5 * k) + '" ' + dim + ">" + fmt(state.w) + "</text>" +
+      '<line x1="' + (x0 - 14) + '" y1="' + y0 + '" x2="' + (x0 - 14) + '" y2="' + yb + '" ' + arrow + "/>" +
+      '<g transform="translate(' + (x0 - 14) + " " + cy + ') rotate(-90)"><rect x="' + (-bw(state.d) / 2) + '" y="' + (-11 * k) + '" width="' + bw(state.d) + '" height="' + 22 * k + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + dim + ">" + fmt(state.d) + "</text></g>" +
+      '<rect x="' + x0 + '" y="' + y0 + '" width="' + W + '" height="' + D + '" fill="var(--pan)" stroke="var(--pan-edge)" stroke-width="2"/>' +
+      handle("w", xr, cy, "Width handle") + handle("d", cx, yb, "Depth handle") + handle("wd", xr, yb, "Corner handle");
+    svg.querySelectorAll(".handle").forEach(bindHandle);
+  }
+
+  // width of the background box behind a dimension label
+  function bw(v) { return fmt(v).length * 8 * k + 10; }
+
+  function handle(kind, x, y, name) {
+    var r = 10 * k, sw = 2.5 * k;
+    var knob = kind === "wd"
+      ? '<rect class="knob" x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + 3 * k + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="' + sw + '"/>'
+      : '<circle class="knob" cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--surface)" stroke="var(--accent)" stroke-width="' + sw + '"/>';
+    return '<g class="handle" tabindex="0" role="slider" aria-label="' + name + '" data-kind="' + kind + '">' +
+      '<circle cx="' + x + '" cy="' + y + '" r="' + 24 * k + '" fill="transparent"/>' + knob + "</g>";
+  }
+
+  function toSvg(svg, e) {
+    var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+    return p.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  function bindHandle(g) {
+    var kind = g.dataset.kind, svg = g.ownerSVGElement;
+    g.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      // Keep the scale fixed while dragging so the handle stays under the finger; refit on release
+      drag = { kind: kind, id: e.pointerId };
+      svg.setPointerCapture(e.pointerId);
+    });
+    g.addEventListener("keydown", function (e) {
+      var step = e.shiftKey ? 1 : 1 / RULES.precision, dw = 0, dd = 0;
+      if (e.key === "ArrowRight") dw = step; else if (e.key === "ArrowLeft") dw = -step;
+      else if (e.key === "ArrowDown") dd = step; else if (e.key === "ArrowUp") dd = -step; else return;
+      e.preventDefault();
+      if (kind !== "d" && dw) setDim("w", clampSide(snap(state.w + dw, RULES.precision)), true);
+      if (kind !== "w" && dd) setDim("d", clampSide(snap(state.d + dd, RULES.precision)), true);
+      var again = document.querySelector('.handle[data-kind="' + kind + '"]'); if (again) again.focus();
+    });
+  }
+
+  function onMove(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var svg = document.getElementById("draw"); if (!svg) return;
+    var p = toSvg(svg, e);
+    if (drag.kind !== "d") { var w = clampSide(snap((p.x - view.x0) / view.s, RULES.dragSnap)); state.w = w; if (state.square) state.d = w; }
+    if (drag.kind !== "w") { var d = clampSide(snap((p.y - view.y0) / view.s, RULES.dragSnap)); state.d = d; if (state.square) state.w = d; }
+    syncFields();
+    drawPan();
+    update();
+  }
+  function onUp(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var kind = drag.kind;
+    drag = null; save();
+    view = fitView(state.w, state.d);
+    drawPan();
+    var again = document.querySelector('.handle[data-kind="' + kind + '"]'); if (again && e.pointerType !== "touch") again.focus();
+  }
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+
+  function syncFields() {
+    ["w", "d"].forEach(function (k) {
+      var el = document.getElementById("in-" + k), echo = document.getElementById("echo-" + k);
+      if (el) { el.value = fmt(state[k]).replace("″", ""); el.setAttribute("aria-invalid", "false"); }
+      if (echo) { echo.className = "echo"; echo.textContent = ""; }
+    });
+  }
+
+  function areaOver() { return state.w * state.d > RULES.maxArea; }
+
+  function update() {
+    var ro = document.getElementById("readout");
+    if (ro) {
+      var area = state.w * state.d;
+      ro.textContent = fmt(state.w) + " × " + fmt(state.d);
+      document.getElementById("area").textContent = "Width × depth · " + (area / 144).toFixed(1) + " sq ft (" + Math.round(area).toLocaleString() + " sq in)";
+      document.getElementById("limit").innerHTML = areaOver()
+        ? '<div class="alert"><strong>Too large to order online.</strong> This pan is ' + Math.round(area).toLocaleString() + " sq in; online orders go up to " + RULES.maxArea.toLocaleString() + " sq in. Contact KBRS for a quote on this size.</div>"
+        : "";
+    }
+    renderActions();
+  }
+
+  function renderPlaceholder() {
+    var drain = DRAINS.filter(function (d) { return d.id === state.drain; })[0];
+    $step.innerHTML = '<div class="placeholder"><h2>Drain location comes in the next build.</h2>' +
+      '<p class="lede">This is as far as v0.1 goes. Once the size step feels right, we’ll add placing the drain, with the rules checked as you go.</p>' +
+      '<dl class="summary"><dt>Product</dt><dd>' + (drain ? drain.name : "—") + "</dd><dt>Shape</dt><dd>Square / Rectangle</dd>" +
+      "<dt>Size</dt><dd>" + fmt(state.w) + " × " + fmt(state.d) + "</dd></dl></div>";
+  }
+
+  function stepValid() {
+    var id = STEPS[state.step].id;
+    if (id === "drain") return !!state.drain;
+    if (id === "shape") return state.shape === "rect";
+    if (id === "size") return !sideError(state.w) && !sideError(state.d) && !areaOver() && !document.querySelector('[aria-invalid="true"]');
+    return false;
+  }
+
+  function renderActions() {
+    $back.disabled = state.step === 0;
+    var id = STEPS[state.step].id;
+    $next.hidden = id === "location";
+    $next.textContent = id === "size" ? "Next: drain location" : "Next";
+    $next.disabled = !stepValid();
+    var bits = [];
+    var drain = DRAINS.filter(function (d) { return d.id === state.drain; })[0];
+    if (drain) bits.push(drain.name);
+    if (state.shape === "rect" && state.step >= 1) bits.push("Rectangle");
+    if (state.step >= 2) bits.push(fmt(state.w) + " × " + fmt(state.d));
+    $chosen.textContent = bits.join(" · ");
+  }
+
+  function render() {
+    if (state.step > 3) state.step = 3;
+    renderRail();
+    var id = STEPS[state.step].id;
+    if (id === "drain") renderDrain();
+    else if (id === "shape") renderShape();
+    else if (id === "size") renderSize();
+    else renderPlaceholder();
+    renderActions();
+  }
+
+  $next.addEventListener("click", function () { if (stepValid()) { state.step++; save(); render(); window.scrollTo(0, 0); } });
+  $back.addEventListener("click", function () { if (state.step > 0) { state.step--; save(); render(); window.scrollTo(0, 0); } });
+  document.getElementById("reset").addEventListener("click", function () {
+    state = { step: 0, drain: null, shape: null, w: 60, d: 36, square: false }; save(); render();
+  });
+
+  render();
+})();
+</script>
