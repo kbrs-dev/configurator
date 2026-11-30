@@ -490,11 +490,18 @@ details.rules code { font-family: var(--font-mono); }
   var VB_W = 400, VB_H = 300, view = null, drag = null, k = 1, planMode = null;
 
   function fitView(pad) {
-    var M = 46 * k + 8;
+    // drain and review drawings need extra room on the right and bottom for the drain measurements
+    var M = (planMode === "drain" || planMode === "review" ? 62 : 46) * k + 8;
     var s = pad * Math.min((VB_W - 2 * M) / state.w, (VB_H - 2 * M) / state.d);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
   }
-  function measureK(svg) { k = clamp(VB_W / (svg.clientWidth || VB_W), 0.8, 1.6); }
+  function measureK(svg) {
+    var cw = svg.clientWidth || VB_W;
+    k = clamp(VB_W / cw, 0.8, 1.4);
+    // phones: a taller drawing so the pan isn't squeezed by the labels around it
+    VB_H = cw < 500 ? 360 : 300;
+    svg.setAttribute("viewBox", "0 0 " + VB_W + " " + VB_H);
+  }
 
   function planHtml(id) {
     return '<div class="stage sticky"><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>';
@@ -516,9 +523,10 @@ details.rules code { font-family: var(--font-mono); }
     var smallDimA = 'font-family="var(--font-mono)" font-size="' + 11 * k + '" fill="var(--accent)" text-anchor="middle"';
 
     out.push('<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker>' +
+      '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker>' +
       '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--curb)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--pan-edge)" stroke-width="1" stroke-opacity="0.35"/></pattern></defs>');
     out.push('<text x="' + cx + '" y="' + (y0 - 30 * k) + '" ' + labelA + ">BACK WALL</text>");
-    out.push('<text x="' + cx + '" y="' + (yb + 36 * k) + '" ' + labelA + ">FRONT / ENTRY</text>");
+    out.push('<text x="' + cx + '" y="' + (yb + (mode === "drain" || mode === "review" ? 52 : 36) * k) + '" ' + labelA + ">FRONT / ENTRY</text>");
 
     // overall dimensions
     out.push(dimLine(x0, y0 - 14 * k, xr, y0 - 14 * k, fmt(state.w), dimA, false));
@@ -541,12 +549,11 @@ details.rules code { font-family: var(--font-mono); }
       var p = pointPos(), px = X(p.x), py = Y(p.y), r = Math.max(RULES.point.outerDia / 2 * s, 7 * k), bad = pointProblems().length > 0;
       var slopeA = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"';
       out.push('<line x1="' + x0 + '" y1="' + y0 + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + xr + '" y1="' + y0 + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + x0 + '" y1="' + yb + '" x2="' + px + '" y2="' + py + '" ' + slopeA + '/><line x1="' + xr + '" y1="' + yb + '" x2="' + px + '" y2="' + py + '" ' + slopeA + "/>");
-      // position dims
+      // position dims sit outside the pan (bottom and right), with guide lines from the drain center
       if (mode === "drain" || mode === "review") {
-        out.push('<line x1="' + x0 + '" y1="' + py + '" x2="' + (px - r) + '" y2="' + py + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
-        out.push(tag((x0 + px - r) / 2, py - 6 * k, fmt(p.x), smallDimA));
-        out.push('<line x1="' + px + '" y1="' + y0 + '" x2="' + px + '" y2="' + (py - r) + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
-        out.push(tag(px + 6 * k, (y0 + py - r) / 2 + 4 * k, fmt(p.y), smallDimA.replace('text-anchor="middle"', 'text-anchor="start"')));
+        out.push(guide(px, py, px, yb + 16 * k) + guide(px, py, xr + 16 * k, py));
+        out.push(accDim(x0, yb + 16 * k, px, yb + 16 * k, fmt(p.x) + " from left", false));
+        out.push(accDim(xr + 16 * k, y0, xr + 16 * k, py, fmt(p.y) + " from back", true));
       }
       var grate = state.point.grate === "square"
         ? '<rect x="' + (px - r * 0.55) + '" y="' + (py - r * 0.55) + '" width="' + r * 1.1 + '" height="' + r * 1.1 + '" fill="none" stroke="var(--drain)" stroke-width="1.5"/>'
@@ -565,20 +572,21 @@ details.rules code { font-family: var(--font-mono); }
       if (L.wall === "front") out.push(slopeLines([[x0, y0], [xr, y0]], [[lx, ly + lh / 2], [lx + lw, ly + lh / 2]], sl));
       if (L.wall === "left") out.push(slopeLines([[xr, y0], [xr, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
       if (L.wall === "right") out.push(slopeLines([[x0, y0], [x0, yb]], [[lx + lw / 2, ly], [lx + lw / 2, ly + lh]], sl));
+      // drain dims sit outside the pan: position + length chained along one edge, wall offset along the other
       if (mode === "drain" || mode === "review") {
         var st = linStart();
         if (L.wall === "back" || L.wall === "front") {
-          var wy = L.wall === "back" ? y0 : yb, my = ly + lh / 2;
-          out.push(tag(lx + lw / 2, (L.wall === "back" ? ly + lh + 14 * k : ly - 6 * k), fmt(L.length), smallDimA));
-          out.push('<line x1="' + x0 + '" y1="' + my + '" x2="' + lx + '" y2="' + my + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
-          out.push(tag((x0 + lx) / 2, (L.wall === "back" ? my + 14 * k : my - 6 * k), fmt(st), smallDimA));
-          out.push(tag(xr + 4 * k, (wy + my) / 2 + 4 * k, fmt(L.fromWall) + " from wall", smallDimA.replace('text-anchor="middle"', 'text-anchor="start"').replace(/font-size="[^"]+"/, 'font-size="' + 9.5 * k + '"')));
+          var my = ly + lh / 2, by = yb + 16 * k, rx = xr + 16 * k, wy = L.wall === "back" ? y0 : yb;
+          out.push(guide(lx, my, lx, by) + guide(lx + lw, my, lx + lw, by) + guide(lx + lw, my, rx, my));
+          out.push(accDim(x0, by, lx, by, fmt(st), false));
+          out.push(accDim(lx, by, lx + lw, by, fmt(L.length) + " drain", false));
+          out.push(accDim(rx, wy, rx, my, fmt(L.fromWall), true));
         } else {
-          var mx = lx + lw / 2;
-          out.push(tagV(L.wall === "left" ? mx + 12 * k : mx - 12 * k, ly + lh / 2, fmt(L.length), smallDimA));
-          out.push('<line x1="' + mx + '" y1="' + y0 + '" x2="' + mx + '" y2="' + ly + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 3"/>');
-          out.push(tagV(L.wall === "left" ? mx + 12 * k : mx - 12 * k, (y0 + ly) / 2, fmt(st), smallDimA));
-          out.push(tag((L.wall === "left" ? x0 + mx : xr + mx) / 2, yb + 16 * k, fmt(L.fromWall) + " from wall", smallDimA.replace(/font-size="[^"]+"/, 'font-size="' + 9.5 * k + '"')));
+          var mx = lx + lw / 2, rx2 = xr + 16 * k, by2 = yb + 16 * k, wx = L.wall === "left" ? x0 : xr;
+          out.push(guide(mx, ly, rx2, ly) + guide(mx, ly + lh, rx2, ly + lh) + guide(mx, ly + lh, mx, by2));
+          out.push(accDim(rx2, y0, rx2, ly, fmt(st), true));
+          out.push(accDim(rx2, ly, rx2, ly + lh, fmt(L.length) + " drain", true));
+          out.push(accDim(Math.min(wx, mx), by2, Math.max(wx, mx), by2, fmt(L.fromWall), false));
         }
       }
       var bar = '<rect class="knob" x="' + lx + '" y="' + ly + '" width="' + lw + '" height="' + lh + '" rx="' + 2 * k + '" fill="var(--drain)" stroke="' + (badL ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (badL ? 3 : 1) + '"/>';
@@ -604,6 +612,22 @@ details.rules code { font-family: var(--font-mono); }
     var my = (ya + yb2) / 2;
     return a + '<g transform="translate(' + xa + " " + my + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + attrs + ">" + text + "</text></g>";
   }
+  // Accent dimension outside the pan. The label sits on the line when it fits, otherwise one row further out.
+  function accDim(xa, ya, xb, yb2, text, vertical) {
+    var len = vertical ? Math.abs(yb2 - ya) : Math.abs(xb - xa);
+    if (len < 0.5) return "";
+    var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= need, out = 6 * k + 12 * k;
+    var line = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--accent)" stroke-width="1" marker-start="url(#atick)" marker-end="url(#atick)"/>';
+    var attrs = 'font-family="var(--font-mono)" font-size="' + fs + '" fill="var(--accent)" text-anchor="middle"';
+    var bw = need, bh = 16 * k;
+    if (!vertical) {
+      var cx = (xa + xb) / 2, ty = fits ? ya : ya + out;
+      return line + '<rect x="' + (cx - bw / 2) + '" y="' + (ty - bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="' + cx + '" y="' + (ty + 3.8 * k) + '" ' + attrs + ">" + text + "</text>";
+    }
+    var cy = (ya + yb2) / 2, tx = fits ? xa : xa + out;
+    return line + '<g transform="translate(' + tx + " " + cy + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 3.8 * k + '" ' + attrs + ">" + text + "</text></g>";
+  }
+  function guide(xa, ya, xb, yb2) { return '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--accent)" stroke-width="0.75" stroke-opacity="0.6" stroke-dasharray="3 3"/>'; }
   function tag(x, y, text, attrs) { return '<text x="' + x + '" y="' + y + '" ' + attrs + ' paint-order="stroke" stroke="var(--pan)" stroke-width="' + 3 * k + '">' + text + "</text>"; }
   function tagV(x, y, text, attrs) { return '<g transform="translate(' + x + " " + y + ') rotate(-90)">' + tag(0, 4 * k, text, attrs) + "</g>"; }
   function band(x, y, w, h) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="url(#hatch)" stroke="var(--pan-edge)" stroke-width="1"/>'; }
