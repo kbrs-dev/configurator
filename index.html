@@ -955,6 +955,20 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       } else out.push(bar);
     }
 
+    // order form (internal): Aspire's angle on every angled side (the line's direction, going clockwise round the pan)
+    if (mode === "form" && showInternal) {
+      var sgA = polyArea(PP) > 0 ? 1 : -1, rotA = planRot();
+      PP.forEach(function (p, i) {
+        var q = PP[(i + 1) % PP.length], ex2 = q[0] - p[0], ey2 = q[1] - p[1], le = Math.hypot(ex2, ey2);
+        if (le < 0.01) return;
+        var aa = Math.atan2(ey2, ex2) * 180 / Math.PI + rotA;
+        aa = ((aa + 180) % 360 + 360) % 360 - 180; if (aa <= -180 + 1e-9) aa += 360;
+        if (Math.abs(Math.round(aa / 90) * 90 - aa) < 0.05) return;   // straight sides need no angle
+        var inX = -ey2 / le * sgA, inY = ex2 / le * sgA, offI = 16 * k;   // just inside the side
+        out.push(tag(X((p[0] + q[0]) / 2) - inX * -offI, Y((p[1] + q[1]) / 2) - inY * -offI + 3.5 * k, "A:" + (Math.round(aa * 100) / 100).toFixed(2) + "\u00b0",
+          'font-family="var(--font-mono)" font-size="' + 10 * k + '" font-weight="600" fill="var(--warn)" text-anchor="middle"', "var(--pan)"));
+      });
+    }
     // order form (internal): both drain rings and the longest slope run
     if (mode === "form" && state.drain === "point" && showInternal) {
       var tt = t2(), pp = pointPos(), fx = X(tt.far[0]), fy = Y(tt.far[1]), qx = X(pp.x), qy = Y(pp.y);
@@ -1721,7 +1735,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
     if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' +
-      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + aspireHtml() + "</section>";
+      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + "</section>";
   }
   /* Outline for Aspire, as the order form drawing is oriented, measured from the red L origin (bottom-left).
      X runs right and Y runs up. Each side's A is the direction of the line the way Aspire shows it while drawing
