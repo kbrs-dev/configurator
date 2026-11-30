@@ -266,7 +266,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     blankOversize: 1,         // every base is cut 1" bigger, then trimmed clean (internal only)
     shipping: {
       recommendOver: 72,      // PLACEHOLDER: suggest a shipping cut when the longest side is over this
-      machineMax: 144,        // a pan over 144" on ANY side must be split in two (KBRS). That split gets no 1/2" added.
+      machine: { short: 85, long: 144 }, // CNC bed (KBRS). Pans can be rotated: fits if short side <= 85 and long side <= 144.
+                              // A pan that doesn't fit is split evenly in two, with no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
       minPiece: 12,           // PLACEHOLDER: shortest piece either side of a cut
       drainClear: 2           // PLACEHOLDER: cut must stay this far from the drain edge
@@ -392,16 +393,26 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   /* ---------- Shipping / machine (internal) ---------- */
   function longAxis() { return state.w >= state.d ? "w" : "d"; }   // a shipping cut splits the long side
-  function mustSplit() { return Math.max(state.w, state.d) > RULES.shipping.machineMax; }
+  function fitsMachine(a, b) { var M = RULES.shipping.machine; return Math.min(a, b) <= M.short && Math.max(a, b) <= M.long; }
+  function mustSplit() { return !fitsMachine(state.w, state.d); }
+  // Which side to split so both halves fit: the long side first, then the short side
+  function splitAxis() {
+    var ax = longAxis(), other = ax === "w" ? "d" : "w";
+    function halvesFit(a) { return a === "w" ? fitsMachine(state.w / 2, state.d) : fitsMachine(state.w, state.d / 2); }
+    if (halvesFit(ax)) return { axis: ax, fits: true };
+    if (halvesFit(other)) return { axis: other, fits: true };
+    return { axis: ax, fits: false };
+  }
   function production() {
     var o = RULES.blankOversize, bw = state.w + o, bd = state.d + o, ax = longAxis();
-    var split = mustSplit();
+    var split = mustSplit(), M = RULES.shipping.machine;
     var res = { blankW: bw, blankD: bd, axis: ax, mustSplit: split, pieces: 1, note: "" };
     if (split) {
+      var sp = splitAxis(); ax = res.axis = sp.axis;
       var hw = ax === "w" ? bw / 2 : bw, hd = ax === "d" ? bd / 2 : bd;
       res.pieces = 2; res.pieceW = hw; res.pieceD = hd;
-      res.note = "Over " + RULES.shipping.machineMax + "\u2033 on a side: split evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks. No 1/2\u2033 added.";
-      if (Math.max(hw, hd) > RULES.shipping.machineMax) res.note += " Each half is still over " + RULES.shipping.machineMax + "\u2033; needs review.";
+      res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece: split the " + (ax === "w" ? "width" : "depth") + " evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks. No 1/2\u2033 added.";
+      if (!sp.fits) res.note += " Each half still doesn\u2019t fit the machine; needs review.";
     } else if (state.ship.cut) {
       if (ax === "w") res.blankW += RULES.shipping.cutAllowance; else res.blankD += RULES.shipping.cutAllowance;
       res.pieces = 2;
@@ -1350,7 +1361,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (which.indexOf("size") > -1) {
       li.push("Smallest fraction <code>1/32″</code>; shop tolerance <code>1/8″</code>.");
       li.push("Each side at least <code>" + fmt(RULES.size.minSide) + "</code> (placeholder). No maximum per side; the online limit is total area.");
-      li.push("Pans over <code>" + RULES.shipping.machineMax + "\u2033</code> on any side are made in two pieces. The customer just sees \u201cmade in two pieces\u201d.");
+      li.push("Pans that don\u2019t fit the <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code> machine (it can be rotated) are made in two pieces. The customer just sees \u201cmade in two pieces\u201d.");
       li.push("Online size limit <code>" + RULES.size.maxArea.toLocaleString() + " sq in</code> (earlier configurator).");
     }
     if (which.indexOf("point") > -1) {
@@ -1368,7 +1379,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (which.indexOf("ship") > -1) {
       li.push("Shipping cut suggested when a side is over <code>" + fmt(RULES.shipping.recommendOver) + "</code> (placeholder).");
-      li.push("Pans over <code>" + RULES.shipping.machineMax + "\u2033</code> on any side must be split evenly in two, with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
+      li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is split evenly in two, with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain (placeholders).");
     }
     if (which.indexOf("curb") > -1) {
