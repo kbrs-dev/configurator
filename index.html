@@ -1565,7 +1565,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return centerCheck(pointPos().x, v); });
     live = function () {
       if (!drag) drawPlan("drain", false);
-      var tips = drainNear().any && !pointProblems().length ? ["We recommend drains be at least " + fmt(RULES.point.suggestFromWall) + " from any wall to prevent a steep slope."] : [];
+      var tips = drainNear().any && !pointProblems().length ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
       document.getElementById("alerts").innerHTML = alertsHtml(pointProblems().concat(tips));
       var stdBtn = $step.querySelector('[data-seg="flat"] [data-val="std"]');
       if (stdBtn) stdBtn.textContent = (drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard)) + " standard";
