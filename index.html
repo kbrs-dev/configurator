@@ -1650,7 +1650,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("px", "From left wall", "to drain center", pos.x) +
             numField("py", "From back wall", "to drain center", pos.y) +
           "</div>" +
-          '<div class="group"><span class="label">Flat border <span class="sub">level strip around the edge, shown dashed on the drawing</span></span>' +
+          '<div class="group"><span class="label">Perimeter Flat Spot: <span class="sub">Cut-to-Fit on site as needed for field adjustments.</span></span>' +
             '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
               (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the flat border width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
               (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div>" +
