@@ -1386,7 +1386,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function edgeHandle(kind, x1, y1, x2, y2, label) {
     var horiz = Math.abs(y2 - y1) < 0.5, vert = Math.abs(x2 - x1) < 0.5, on = drag && drag.kind === kind;
-    var cur = horiz ? "ns-resize" : vert ? "ew-resize" : "move", pts = 'x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"';
+    // cursor follows the side as it looks on screen: a quarter-turned view swaps up/down and left/right
+    var turned = planRot() % 180 !== 0, cur = horiz ? (turned ? "ew-resize" : "ns-resize") : vert ? (turned ? "ns-resize" : "ew-resize") : "move", pts = 'x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"';
     return '<g class="drag edge' + (on ? " active" : "") + '" tabindex="0" role="slider" aria-label="' + label + '" data-drag="' + kind + '" style="cursor:' + cur + '">' +
       '<line class="hl" ' + pts + '/><line ' + pts + ' stroke="transparent" stroke-width="' + 18 * k + '" stroke-linecap="round"/></g>';
   }
