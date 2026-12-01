@@ -128,6 +128,10 @@ p { margin: 0; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.flatval { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 17px; font-weight: 500; }
+.pencil { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.pencil:hover { border-color: var(--accent); color: var(--accent); }
+.flatval .linkish { font-family: var(--font-body); font-size: 13px; }
 .dimbadge { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--surface); font: 700 11px var(--font-body); margin-right: 6px; vertical-align: 1px; }
 .sizeline { margin: 0; font-family: var(--font-mono); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .sizeline .sq { color: var(--ink-2); font-weight: 400; }
@@ -1647,7 +1651,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("py", "From back wall", "to drain center", pos.y) +
           "</div>" +
           '<div class="group"><span class="label">Flat border <span class="sub">level strip around the edge, shown dashed on the drawing</span></span>' +
-            seg("flat", [{ id: "std", name: (drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard)) }, { id: "custom", name: "Custom width" }], P.flatCustom ? "custom" : "std") +
+            '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
+              (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the flat border width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
+              (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div>" +
             '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Flat border width", "", flatW()) + "</div></div>" +
           '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
             '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
@@ -1658,7 +1664,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     bindSeg("grate", function (v) { P.grate = v; renderPoint(); refreshLive(); });
     document.getElementById("model").addEventListener("change", function (e) { P.model = e.target.value; renderPoint(); refreshLive(); });
-    bindSeg("flat", function (v) { P.flatCustom = v === "custom"; if (P.flatCustom && !P.flat) P.flat = RULES.flatSpot.standard; renderPoint(); refreshLive(); });
+    // pencil: switch to a typed width, starting from the current one; it then stays put when the drain moves
+    var fe = document.getElementById("flatedit");
+    if (fe) fe.addEventListener("click", function () { P.flat = flatW(); P.flatCustom = true; renderPoint(); refreshLive(); var inp = document.getElementById("in-pf"); if (inp) { inp.focus(); inp.select(); } });
+    var fa = document.getElementById("flatauto");
+    if (fa) fa.addEventListener("click", function () { P.flatCustom = false; renderPoint(); refreshLive(); });
     bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
     bindNum("pf", function () { return flatW(); }, function (v) { P.flat = v; }, function (v) {
       return v < RULES.flatSpot.min || v > RULES.flatSpot.max ? "Use " + fmt(RULES.flatSpot.min) + " to " + fmt(RULES.flatSpot.max) + "." : "";
@@ -1680,8 +1690,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (!drag) drawPlan("drain", false);
       var tips = drainNear().any && !pointProblems().length ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
       document.getElementById("alerts").innerHTML = alertsHtml(pointProblems().concat(tips));
-      var stdBtn = $step.querySelector('[data-seg="flat"] [data-val="std"]');
-      if (stdBtn) stdBtn.textContent = drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard);
+      var fv = document.getElementById("flatval"); if (fv) fv.textContent = fmt(flatW());
     };
     drawPlan("drain", false);
     live();
