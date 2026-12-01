@@ -93,7 +93,8 @@ p { margin: 0; }
 .work { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 760px) { .work { grid-template-columns: minmax(0, 1fr); } }
 .stage { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-@media (min-width: 761px) { .stage.sticky { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); } }
+/* desktop: the drawing and its hint stay in view together while the fields scroll (the whole column sticks, so nothing slides over the hint) */
+@media (min-width: 761px) { .work > div:first-child { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); } }
 .stage svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .drag { cursor: grab; }
 .drag:active { cursor: grabbing; }
