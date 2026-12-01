@@ -246,7 +246,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   var RULES = {
     precision: 32,            // smallest fraction customers can enter (1/32")
     dragSnap: 4,              // dragging snaps to 1/4"
-    stepButton: 8,            // − / + buttons move 1/8" (shop tolerance)
+    stepButton: 16,           // − / + buttons move 1/16"
     slope: "2% to the drain", // from the earlier configurator
     flatSpot: 1,              // default flat perimeter inside the cut line (Pan Designer)
     size: {
@@ -266,6 +266,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         { id: "square", name: "Square grate" }
       ],
       outerDia: 6.75,         // Drain 2 (recess) diameter, T2
+      suggestFromWall: 10,    // suggested minimum, drain center to any wall (KBRS); closer turns the measurement red
+      nearWallFlat: 0.5,      // standard flat spot when the drain is closer than that
       minEdgeToWall: 2        // PLACEHOLDER: drain edge to wall, past the flat spot
     },
     // Internal CAD rules for T2 drains on ShowerSlope (from KBRS)
@@ -390,7 +392,16 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   /* ---------- Derived geometry ---------- */
-  function flatW() { return state.point.flatCustom ? state.point.flat : RULES.flatSpot.standard; }
+  function flatW() { return state.point.flatCustom ? state.point.flat : drainNearWall() ? RULES.point.nearWallFlat : RULES.flatSpot.standard; }
+  // Which drain measurements fall inside the suggested 10" from a wall: {x: left/right, y: back/front, any}
+  function drainNear() {
+    if (state.drain !== "point") return { x: false, y: false, any: false };
+    var p = pointPos(), m = RULES.point.suggestFromWall, P = poly();
+    var nx = p.x < m || state.w - p.x < m, ny = p.y < m || state.d - p.y < m, any = edgeDist(P, p.x, p.y) < m - 1e-9;
+    if (any && !nx && !ny) { nx = true; ny = true; }   // an angled wall or notch is close
+    return { x: nx, y: ny, any: any || nx || ny };
+  }
+  function drainNearWall() { return drainNear().any; }
   function pointMin() { return RULES.point.outerDia / 2 + Math.max(RULES.point.minEdgeToWall, flatW() + 0.5); }
 
   /* ---------- T2 internal CAD numbers ---------- */
@@ -698,7 +709,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     $back.disabled = state.step === 0;
     $next.hidden = id === "review";
     var nextLabel = { drain: "Next: shape and size", size: "Next: drain details", location: "Next: shipping", ship: "Review" };
-    $form.hidden = state.step < 1;
+    $form.hidden = state.step < stepIndex("location");   // the order form needs a drain
     $next.textContent = nextLabel[id] || "Next";
     $next.disabled = stepProblems(id).length > 0;
     $chosen.textContent = summaryBits();
@@ -735,9 +746,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function numField(id, label, sub, value) {
     return '<div class="field"><label for="in-' + id + '">' + label + (sub ? ' <span class="sub">' + sub + "</span>" : "") + "</label>" +
-      '<div class="inputrow"><button type="button" class="step-btn" data-nudge="' + id + '" data-dir="-1" aria-label="' + label + ' minus 1/8 inch">−</button>' +
-      '<input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmt(value, true) + '">' +
-      '<button type="button" class="step-btn" data-nudge="' + id + '" data-dir="1" aria-label="' + label + ' plus 1/8 inch">+</button></div>' +
+      '<div class="inputrow"><input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmt(value, true) + '">' +
+      '<button type="button" class="step-btn" data-nudge="' + id + '" data-dir="-1" aria-label="' + label + ' minus 1/16 inch">−</button>' +
+      '<button type="button" class="step-btn" data-nudge="' + id + '" data-dir="1" aria-label="' + label + ' plus 1/16 inch">+</button></div>' +
       '<div class="echo" id="echo-' + id + '"></div></div>';
   }
   // Wires a numeric field. get() returns the current value, set(v) stores it; check(v) returns an error string or "".
@@ -830,6 +841,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     out.push('<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker>' +
       '<marker id="wtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--warn)" stroke-width="1.5"/></marker>' +
+      '<marker id="rtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--bad)" stroke-width="1.5"/></marker>' +
       '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>');
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
@@ -881,7 +893,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       out.push(dimBadge(fl ? x0 - 14 * k - 26 * k : xr + wOff + 26 * k, (y0 + Y(state.d - gc.y)) / 2, "D"));
       // label sits just outside the angled side, far enough out that it clears the line at any rotation
       // the angle is an internal CAD number: only the internal order form drawing shows it
-      var lblA = fmt(Math.hypot(gc.x, gc.y)) + (mode === "form" && showInternal ? " \u00b7 " + (Math.round(neoAngle() * 10) / 10) + "\u00b0" : "");
+      var lblA = fmt(Math.hypot(gc.x, gc.y));
       var mxA = fl ? X(gc.x / 2) : X(state.w - gc.x / 2), myA = Y(state.d - gc.y / 2), offA = (lblA.length * 3.1 * k + 6 * k) * 0.75 + 4 * k;
       var nA = Math.hypot(gc.x, gc.y) || 1, inx = -(fl ? gc.y : -gc.y) / nA, iny = gc.x / nA;   // outward, into the cut-away corner
       out.push(tag(mxA + inx * offA, myA + iny * offA + 3.5 * k, lblA, 'font-family="var(--font-mono)" font-size="' + 10.5 * k + '" fill="var(--ink-2)" text-anchor="middle"'));
@@ -912,8 +924,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         // guide lines are drawn over the drain so they meet at its center
         centerGuides = guide(px, py, px, yb + dr) + guide(px, py, xr + dr, py) +
           '<circle cx="' + px + '" cy="' + py + '" r="' + 1.6 * k + '" fill="var(--accent)"/>';
-        out.push(accDim(x0, yb + dr, px, yb + dr, fmt(p.x), false));
-        out.push(accDim(xr + dr, y0, xr + dr, py, fmt(p.y), true));
+        var near = drainNear();   // inside the suggested 10" from a wall: the measurement turns red
+        out.push(accDim(x0, yb + dr, px, yb + dr, fmt(p.x), false, near.x));
+        out.push(accDim(xr + dr, y0, xr + dr, py, fmt(p.y), true, near.y));
       }
       // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
       var r1 = r * (RULES.T2.drain1 / RULES.T2.drain2);
@@ -1165,12 +1178,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return a + '<g transform="translate(' + xa + " " + my + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + attrs + ">" + text + "</text></g>";
   }
   // Accent dimension outside the pan. The label sits on the line when it fits, otherwise one row further out.
-  function accDim(xa, ya, xb, yb2, text, vertical) {
+  function accDim(xa, ya, xb, yb2, text, vertical, warn) {
     var len = vertical ? Math.abs(yb2 - ya) : Math.abs(xb - xa);
     if (len < 0.5) return "";
+    var col = warn ? "var(--bad)" : "var(--accent)", mk = warn ? "url(#rtick)" : "url(#atick)";
     var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= need, out = 6 * k + 12 * k;
-    var line = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--accent)" stroke-width="1" marker-start="url(#atick)" marker-end="url(#atick)"/>';
-    var attrs = 'font-family="var(--font-mono)" font-size="' + fs + '" fill="var(--accent)" text-anchor="middle"';
+    var line = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="' + col + '" stroke-width="1" marker-start="' + mk + '" marker-end="' + mk + '"/>';
+    var attrs = 'font-family="var(--font-mono)" font-size="' + fs + '" fill="' + col + '" text-anchor="middle"';
     var bw = need, bh = 16 * k;
     if (!vertical) {
       var cx = (xa + xb) / 2, ty = fits ? ya : ya + out;
@@ -1366,8 +1380,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var nc0 = neoCut(), sideWord = state.neo.corner === "fl" ? "Left" : "Right";
       fields =
         '<div class="group"><span class="label">Angled corner</span>' + seg("neocorner", NEO_CORNERS, state.neo.corner) + "</div>" +
-        numField("w", "Length", "back wall, full length", state.w) +
-        numField("d", "Width", "full length, back to front", state.d) +
+        numField("w", "Length", "", state.w) +
+        numField("d", "Width", "", state.d) +
         numField("nf", "Front wall", "straight part at the entry, up to the angle", state.w - nc0.x) +
         numField("ns", sideWord + " wall", "straight part from the back, up to the angle", state.d - nc0.y) +
         '<label class="check"><input type="checkbox" id="lock45"' + (state.neo.lock ? " checked" : "") + "> Keep the angle at 45°</label>" +
@@ -1385,8 +1399,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           P.map(function (p, i) { var q = P[(i + 1) % P.length]; return numField("sl" + i, letter(i) + "\u2013" + letter((i + 1) % P.length), "", Math.hypot(q[0] - p[0], q[1] - p[1])); }).join("") + "</div>";
     } else {
       fields =
-        numField("w", "Length", "left to right", state.w) +
-        numField("d", "Width", "back to front", state.d) +
+        numField("w", "Length", "", state.w) +
+        numField("d", "Width", "", state.d) +
         '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>";
     }
     var hint = {
@@ -1520,7 +1534,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("py", "From back wall", "to drain center", pos.y) +
           "</div>" +
           '<div class="group"><span class="label">Flat border <span class="sub">level strip around the edge, shown dashed on the drawing</span></span>' +
-            seg("flat", [{ id: "std", name: fmt(RULES.flatSpot.standard) + " standard" }, { id: "custom", name: "Custom width" }], P.flatCustom ? "custom" : "std") +
+            seg("flat", [{ id: "std", name: (drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard)) + " standard" }, { id: "custom", name: "Custom width" }], P.flatCustom ? "custom" : "std") +
             '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Flat border width", "", flatW()) + "</div></div>" +
           '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
             '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
@@ -1551,7 +1565,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return centerCheck(pointPos().x, v); });
     live = function () {
       if (!drag) drawPlan("drain", false);
-      document.getElementById("alerts").innerHTML = alertsHtml(pointProblems());
+      var tips = drainNear().any && !pointProblems().length ? ["We recommend drains be at least " + fmt(RULES.point.suggestFromWall) + " from any wall to prevent a steep slope."] : [];
+      document.getElementById("alerts").innerHTML = alertsHtml(pointProblems().concat(tips));
+      var stdBtn = $step.querySelector('[data-seg="flat"] [data-val="std"]');
+      if (stdBtn) stdBtn.textContent = (drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard)) + " standard";
     };
     drawPlan("drain", false);
     live();
