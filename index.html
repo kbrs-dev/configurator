@@ -132,6 +132,7 @@ p { margin: 0; }
 .pencil { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .pencil:hover { border-color: var(--accent); color: var(--accent); }
 .flatval .linkish { font-family: var(--font-body); font-size: 13px; }
+.group > .linkish { display: inline-block; margin-top: 10px; font-size: 13px; min-height: 24px; }
 .dimbadge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: var(--accent); color: var(--surface); font: 700 11px var(--font-body); margin-right: 6px; vertical-align: 1px; }
 .sizeline { margin: 0; font-family: var(--font-mono); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .sizeline .sq { color: var(--ink-2); font-weight: 400; }
@@ -418,18 +419,37 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function drainNearWall() { return drainNear().any; }
   function drainModel() { return byId(RULES.point.models, state.point.model) || RULES.point.models[0]; }
   function drainHalf() { return drainModel().outer.size / 2; }   // center to the edge of the recess or pocket
-  function pointMin() { return drainHalf() + Math.max(RULES.point.minEdgeToWall, flatW() + 0.5); }
+  // Per-side flat spot: one width per side of the outline (side i runs from corner i to corner i+1)
+  function flatPer() { return !!state.point.flatPer && state.drain === "point"; }
+  function flatWidths() {
+    var n = poly().length, base = flatW(), S = state.point.flatSides || [], out = [];
+    for (var i = 0; i < n; i++) out.push(flatPer() && typeof S[i] === "number" ? S[i] : base);
+    return out;
+  }
+  function flatText(f) {   // "1″" or "F1 1″ · F2 3″ …"
+    f = f || fmt;
+    if (!flatPer()) return f(flatW());
+    return flatWidths().map(function (w, i) { return "F" + (i + 1) + " " + f(w); }).join(" · ");
+  }
+  // the closest the drain center may be to each side (the drain edge keeps clear of that side's flat spot)
+  function edgeMins() { var h = drainHalf(); return flatWidths().map(function (w) { return h + Math.max(RULES.point.minEdgeToWall, w + 0.5); }); }
+  function pointMin() { return Math.max.apply(null, edgeMins()); }
+  function drainTooClose(x, y) {
+    var P = poly(), M = edgeMins(), n = P.length;
+    for (var i = 0; i < n; i++) if (segDist(x, y, P[i], P[(i + 1) % n]) < M[i] - 1e-9) return { i: i, need: M[i] };
+    return null;
+  }
 
   /* ---------- T2 internal CAD numbers ---------- */
   function t2() {
     var T = RULES.T2, p = pointPos(), f = flatW(), r2 = drainHalf();
-    var corners = inset(poly(), f), far = corners[0], best = -1;
+    var corners = inset(poly(), flatWidths()), far = corners[0], best = -1;
     corners.forEach(function (c) { var dd = Math.hypot(c[0] - p.x, c[1] - p.y); if (dd > best) { best = dd; far = c; } });
     var run = best - r2, row = T.table[0];
     for (var i = 0; i < T.table.length; i++) { if (run <= T.table[i].maxRun) { row = T.table[i]; break; } }
     var req = state.point.thickness === "auto" || +state.point.thickness - row.rise < RULES.minZeroPlane - 1e-9 ? row.thickness : +state.point.thickness;
     return {
-      code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f,
+      code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f, flats: flatWidths(), flatLine: corners,
       stdThickness: row.thickness, thickness: req, custom: req !== row.thickness, rise: row.rise,
       zeroPlane: req - row.rise, holeDepth: req + T.holeCut, recessDepth: req + T.recessCut,
       pocketDepth: req - (req - row.rise) + RULES.pocketExtra   // thickness - zero plane + 0.1875
@@ -522,13 +542,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
   }
   function edgeDist(P, x, y) { var m = Infinity; for (var i = 0; i < P.length; i++) m = Math.min(m, segDist(x, y, P[i], P[(i + 1) % P.length])); return m; }
-  // The outline moved inward by f: the flat spot line
+  // The outline moved inward by f (one width, or one per side): the flat spot line
   function inset(P, f) {
     var n = P.length, sgn = polyArea(P) > 0 ? 1 : -1, lines = [], out = [];
     for (var i = 0; i < n; i++) {
       var a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
       var nx = -dy / L * sgn, ny = dx / L * sgn;   // inward normal (plan y runs toward the entry)
-      lines.push({ p: [a[0] + nx * f, a[1] + ny * f], d: [dx / L, dy / L] });
+      var fi = typeof f === "number" ? f : f[i];
+      lines.push({ p: [a[0] + nx * fi, a[1] + ny * fi], d: [dx / L, dy / L] });
     }
     for (var j = 0; j < n; j++) {
       var l1 = lines[(j - 1 + n) % n], l2 = lines[j], cr = l1.d[0] * l2.d[1] - l1.d[1] * l2.d[0];
@@ -650,10 +671,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return p;
   }
   function pointProblems() {
-    var p = [], pos = pointPos(), m = pointMin(), P = poly();
+    var p = [], pos = pointPos(), P = poly();
     if (!inPoly(P, pos.x, pos.y)) { p.push("<strong>The drain is outside the pan.</strong> Move it inside the outline."); return p; }
-    if (edgeDist(P, pos.x, pos.y) < m - 1e-9)
-      p.push("<strong>Drain too close to a wall.</strong> The drain center must be at least " + fmt(m) + " from every wall.");
+    var tc = drainTooClose(pos.x, pos.y);
+    if (tc) p.push("<strong>Drain too close to a wall.</strong> The drain center must be at least " + fmt(tc.need) + (flatPer() ? " from the F" + (tc.i + 1) + " side." : " from every wall."));
     return p;
   }
   function linearProblems() {
@@ -791,7 +812,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     $step.querySelectorAll('[data-nudge="' + id + '"]').forEach(function (b) {
       b.addEventListener("click", function () {
         var v = snap(get() + (+b.dataset.dir) / RULES.stepButton, RULES.precision);
-        if (v < 0 || (v === 0 && id !== "pf")) return;   // only the flat spot may go down to 0
+        if (v < 0 || (v === 0 && id.indexOf("pf") !== 0)) return;   // only flat spot widths may go down to 0
         input.value = fmt(v, true); commit(true);
       });
     });
@@ -902,8 +923,18 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var fa = 'fill="none" stroke="var(--accent)" stroke-width="0.6" stroke-dasharray="3 2"';
     // drawn at least 3px in from the edge so it stays visible on very large pans
     // at least 6px per inch of flat spot, so 1/2" always looks half as deep as 1" even on large pans
-    var visFlat = Math.max(flatW(), flatW() * 6 * k / s), IN = state.drain === "point" ? inset(PP, visFlat) : null;
-    if (IN && flatW() > 0) out.push('<path d="' + pathOf(IN, X, Y) + '" ' + fa + "/>");
+    var fws = state.drain === "point" ? flatWidths() : [0], visW = fws.map(function (w) { return Math.max(w, w * 6 * k / s); });
+    var IN = state.drain === "point" ? inset(PP, visW) : null;
+    if (IN && Math.max.apply(null, fws) > 0) out.push('<path d="' + pathOf(IN, X, Y) + '" ' + fa + "/>");
+    // per-side flat spot: an F1, F2… bubble just inside each side (matching the fields)
+    if (IN && flatPer() && mode !== "size") {
+      var fsg = polyArea(PP) > 0 ? 1 : -1;
+      PP.forEach(function (a, i) {
+        var b = PP[(i + 1) % PP.length], ddx = b[0] - a[0], ddy = b[1] - a[1], LL = Math.hypot(ddx, ddy) || 1;
+        var inx = -ddy / LL * fsg, iny = ddx / LL * fsg, band = visW[i] * s, off = band >= 24 * k ? band / 2 : band + 13 * k;
+        out.push(dimBadge(X((a[0] + b[0]) / 2) + inx * off, Y((a[1] + b[1]) / 2) + iny * off, "F" + (i + 1)));
+      });
+    }
     if (mode !== "size" && state.drain === "linear" && state.linear.flat.on) {
       var lf = state.linear.flat, lfw = lf.width * s, fz = 'fill="var(--accent)" fill-opacity="0.12" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3"';
       var strips = "";
@@ -1419,10 +1450,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (kind === "w" || kind === "wd") { state.w = clamp(snap(state.w + dx, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.d = state.w; }
     if (kind === "d" || kind === "wd") { state.d = clamp(snap(state.d + dy, den), RULES.size.minSide, RULES.size.maxSide); if (state.square) state.w = state.d; }
     if (kind === "point") {
-      var base = fromOrig || pointPos(), m = pointMin(), PP = poly();
-      var nx = clamp(snap(base.x + dx, den), Math.min(m, state.w / 2), Math.max(state.w - m, state.w / 2));
-      var ny = clamp(snap(base.y + dy, den), Math.min(m, state.d / 2), Math.max(state.d - m, state.d / 2));
-      var ok = function (x, y) { return inPoly(PP, x, y) && edgeDist(PP, x, y) >= m - 1e-9; };
+      var base = fromOrig || pointPos(), EM = edgeMins(), PP = poly();
+      // rectangle sides in outline order: back, right, front, left
+      var mL = state.shape === "rect" ? EM[3] : pointMin(), mR = state.shape === "rect" ? EM[1] : pointMin(), mT = state.shape === "rect" ? EM[0] : pointMin(), mB = state.shape === "rect" ? EM[2] : pointMin();
+      var nx = clamp(snap(base.x + dx, den), Math.min(mL, state.w / 2), Math.max(state.w - mR, state.w / 2));
+      var ny = clamp(snap(base.y + dy, den), Math.min(mT, state.d / 2), Math.max(state.d - mB, state.d / 2));
+      var ok = function (x, y) { return inPoly(PP, x, y) && !drainTooClose(x, y); };
       state.point.centered = false;
       // on shaped pans the drain stops at the outline instead of passing through a notch or the angle
       if (state.shape === "rect" || ok(nx, ny)) { state.point.x = nx; state.point.y = ny; }
@@ -1671,10 +1704,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("py", "Drain center", "", pos.y) +
           "</div>" +
           '<div class="group"><span class="label">Perimeter Flat Spot: <span class="sub">Cut-to-Fit on site as needed for field adjustments.</span></span>' +
-            '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
+            (flatPer() ? '<div class="flatsides">' + flatWidths().map(function (w, i) { return numField("pf" + i, "Flat spot", "", w); }).join("") + "</div>" +
+              '<button type="button" class="linkish" id="flatper">Use one width for all sides</button></div>' : "") +
+            (flatPer() ? "" : '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
               (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the perimeter flat spot width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
               (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div>" +
-            '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Perimeter Flat Spot width", "", flatW()) + "</div></div>" +
+            '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Perimeter Flat Spot width", "", flatW()) + "</div>" +
+            '<button type="button" class="linkish" id="flatper">Set each side separately</button></div>') +
           '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
             '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
             '<p class="hint">We pick the thickness your pan needs. Choose a thicker pan only if your job calls for it.</p></div>' +
@@ -1690,6 +1726,18 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var fa = document.getElementById("flatauto");
     if (fa) fa.addEventListener("click", function () { P.flatCustom = false; renderPoint(); refreshLive(); });
     bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
+    document.getElementById("flatper").addEventListener("click", function () {
+      if (flatPer()) { P.flatPer = false; }
+      else { P.flatSides = flatWidths(); P.flat = flatW(); P.flatCustom = true; P.flatPer = true; }
+      renderPoint(); refreshLive();
+    });
+    if (flatPer()) flatWidths().forEach(function (w, i) {
+      var lb = document.querySelector('label[for="in-pf' + i + '"]');
+      if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge" aria-hidden="true">F' + (i + 1) + "</span>");
+      bindNum("pf" + i, function () { return flatWidths()[i]; }, function (v) { var S = flatWidths(); S[i] = v; P.flatSides = S; }, function (v) {
+        return v < RULES.flatSpot.min ? "Use " + fmt(RULES.flatSpot.min) + " or more." : "";
+      });
+    });
     bindNum("pf", function () { return flatW(); }, function (v) { P.flat = v; }, function (v) {
       return v < RULES.flatSpot.min ? "Use " + fmt(RULES.flatSpot.min) + " or more." : "";
     });
@@ -1698,11 +1746,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (!P.centered) { P.x = p.x; P.y = p.y; }
       renderPoint(); refreshLive();
     });
-    var m = pointMin();
     function centerCheck(x, y) {
       var PP = poly();
       if (!inPoly(PP, x, y)) return "That puts the drain outside the pan.";
-      return edgeDist(PP, x, y) < m - 1e-9 ? "Keep the drain center " + fmt(m) + " or more from every wall." : "";
+      var tc = drainTooClose(x, y);
+      return tc ? "Keep the drain center " + fmt(tc.need) + " or more from " + (flatPer() ? "the F" + (tc.i + 1) + " side." : "every wall.") : "";
     }
     [["px", "D1"], ["py", "D2"]].forEach(function (f) {
       var lb = document.querySelector('label[for="in-' + f[0] + '"]');
@@ -1848,7 +1896,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.drain === "point") {
       rows.push(["Drain model", byId(RULES.point.models, state.point.model).name]);
       if (drainModel().grates) rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
-      rows.push(["Perimeter Flat Spot", fmt(flatW()), true]);
+      rows.push(["Perimeter Flat Spot", flatText(), true]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
     } else if (state.drain === "linear") {
       var L = state.linear;
@@ -1917,7 +1965,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows = [
         ["Drain code", t.code + " (" + byId(RULES.point.models, state.point.model).name + ")"],
       ].concat(state.shape === "neo" ? [["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]] : []).concat([
-        ["Perimeter Flat Spot", n3(t.flat) + "\u2033"],
+        ["Perimeter Flat Spot", flatPer() ? flatText(function (v) { return n3(v) + "\u2033"; }) + " (draw the flat spot line from the points below, not an offset)" : n3(t.flat) + "\u2033"],
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033 (outside of drain ring to flat spot line)"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
         ["Slope rise", n3(t.rise) + "\u2033 (2% nominal)"],
@@ -1930,7 +1978,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
     if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' +
-      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + aspireNotes() + "</section>";
+      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + (state.drain === "point" && flatPer() ? flatLineHtml() : "") + aspireNotes() + "</section>";
   }
   /* Outline for Aspire, as the order form drawing is oriented, measured from the red L origin (bottom-left).
      X runs right and Y runs up. Each side's A is the direction of the line the way Aspire shows it while drawing
@@ -1955,6 +2003,24 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       });
     }
     return rows;
+  }
+  // Order-form coordinates (from the red L, X right, Y up) for points given in plan inches
+  function formXY(pts) {
+    var rad = autoRot() * Math.PI / 180, c = Math.cos(rad), sn = Math.sin(rad), rot = function (p) { return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c]; };
+    var Q = poly().map(rot), minX = Math.min.apply(null, Q.map(function (q) { return q[0]; })), maxY = Math.max.apply(null, Q.map(function (q) { return q[1]; }));
+    return pts.map(function (p) { var q = rot(p); return [q[0] - minX, maxY - q[1]]; });
+  }
+  // The flat spot line as its own outline: each corner from the red L, starting nearest the origin
+  function flatLineHtml() {
+    var L = inset(poly(), flatWidths()), XY = formXY(L), n = XY.length, start = 0, best = Infinity, r3 = function (v) { return n3(Math.round(v * 1000) / 1000); };
+    XY.forEach(function (q, i) { if (q[0] + q[1] < best - 1e-9) { best = q[0] + q[1]; start = i; } });
+    var rows = [];
+    for (var j = 0; j < n; j++) {
+      var i = (start + j) % n, a = XY[i], b = XY[(i + 1) % n];
+      rows.push("<tr><th>FP" + (j + 1) + "</th><td>" + r3(a[0]) + "</td><td>" + r3(a[1]) + "</td><td>" + r3(Math.hypot(b[0] - a[0], b[1] - a[1])) + "</td></tr>");
+    }
+    return '<h3 style="margin-top:6px">Flat spot line <small>new line from the red L, X right, Y up</small></h3>' +
+      '<div class="tablewrap"><table class="form-table aspire"><thead><tr><th>Point</th><td>X</td><td>Y</td><td>L to next</td></tr></thead><tbody>' + rows.join("") + "</tbody></table></div>";
   }
   function aspireHtml() {
     var R = aspireOutline(), d2 = function (v) { return (Math.round(v * 100) / 100).toFixed(2); };
@@ -2007,7 +2073,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["drain_model", byId(RULES.point.models, state.point.model).name]);
       rows.push(["drain_code", tt.code]);
       if (drainModel().grates) rows.push(["drain_grate", byId(RULES.point.grates, state.point.grate).name]);
-      rows.push(["flat_spot_in", n3(tt.flat)]);
+      rows.push(["flat_spot_in", flatPer() ? flatText(n3) : n3(tt.flat)]);
       rows.push(["thickness_in", n3(tt.thickness) + (tt.custom ? " (requested)" : "")]);
       rows.push(["longest_run_in", n3(Math.round(tt.run * 1000) / 1000)]);
       rows.push(["slope_rise_in", n3(tt.rise)]);
@@ -2055,7 +2121,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Product", drain.name, "", stepIndex("drain")) +
             row("Shape and size", shapeName(), shapeSummary() + " \u00b7 " + (panArea() / 144).toFixed(1) + " sq ft \u00b7 slopes " + RULES.slope, stepIndex("size")) +
             row("Drain", drainLine, drainSub, stepIndex("location")) +
-            row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? fmt(flatW()) + (state.point.flatCustom ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
+            row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
