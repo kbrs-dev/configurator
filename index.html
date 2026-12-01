@@ -1652,9 +1652,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           "</div>" +
           '<div class="group"><span class="label">Perimeter Flat Spot: <span class="sub">Cut-to-Fit on site as needed for field adjustments.</span></span>' +
             '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
-              (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the flat border width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
+              (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the perimeter flat spot width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
               (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div>" +
-            '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Flat border width", "", flatW()) + "</div></div>" +
+            '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Perimeter Flat Spot width", "", flatW()) + "</div></div>" +
           '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
             '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
             '<p class="hint">We pick the thickness your pan needs. Choose a thicker pan only if your job calls for it.</p></div>' +
@@ -1824,7 +1824,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.drain === "point") {
       rows.push(["Drain model", byId(RULES.point.models, state.point.model).name]);
       if (drainModel().grates) rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
-      rows.push(["Flat spot", fmt(flatW()), true]);
+      rows.push(["Perimeter Flat Spot", fmt(flatW()), true]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
     } else if (state.drain === "linear") {
       var L = state.linear;
@@ -1893,7 +1893,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows = [
         ["Drain code", t.code + " (" + byId(RULES.point.models, state.point.model).name + ")"],
       ].concat(state.shape === "neo" ? [["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]] : []).concat([
-        ["Flat spot (perimeter)", n3(t.flat) + "\u2033"],
+        ["Perimeter Flat Spot", n3(t.flat) + "\u2033"],
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033 (outside of drain ring to flat spot line)"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
         ["Slope rise", n3(t.rise) + "\u2033 (2% nominal)"],
@@ -2031,7 +2031,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Product", drain.name, "", stepIndex("drain")) +
             row("Shape and size", shapeName(), shapeSummary() + " \u00b7 " + (panArea() / 144).toFixed(1) + " sq ft \u00b7 slopes " + RULES.slope, stepIndex("size")) +
             row("Drain", drainLine, drainSub, stepIndex("location")) +
-            row(state.drain === "point" ? "Flat border" : "Flat areas", state.drain === "point" ? fmt(flatW()) + (state.point.flatCustom ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
+            row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? fmt(flatW()) + (state.point.flatCustom ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
