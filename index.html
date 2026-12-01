@@ -258,19 +258,30 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     },
     point: {
       // Customer sees the model name; CAD sees the internal code
+      // outer = the recess or pocket CAD cuts around the drain; inner = the drain opening. Sizes are diameters / square sides.
       models: [
-        { id: "oatey", name: "KBRS Oatey Drain", code: "T2" }
+        { id: "oatey", name: "KBRS Oatey Drain", code: "T2", cut: "recess",
+          outer: { shape: "circle", size: 6.75 }, inner: { shape: "circle", size: 4.25 }, grates: true },
+        { id: "flofx-round", name: "FloFx Round", code: "T2", cut: "pocket",
+          outer: { shape: "circle", size: 12 }, inner: { shape: "circle", size: 6.75 } },
+        { id: "flofx-square", name: "FloFx Square", code: "T2", cut: "pocket",
+          outer: { shape: "square", size: 9.25, corner: 1.5 },   // 9.25" square (KBRS); corner radius is a PLACEHOLDER
+          inner: { shape: "square", size: 4.875 } }              // 4.875" square opening (KBRS)
       ],
       grates: [
         { id: "round", name: "Round grate" },
         { id: "square", name: "Square grate" }
       ],
-      outerDia: 6.75,         // Drain 2 (recess) diameter, T2
+      outerDia: 6.75,         // Oatey recess diameter (other models use their own outer size)
       suggestFromWall: 10,    // suggested minimum, drain center to any wall (KBRS); closer turns the measurement red
       nearWallFlat: 0.5,      // standard flat spot when the drain is closer than that
       minEdgeToWall: 2        // PLACEHOLDER: drain edge to wall, past the flat spot
     },
     // Internal CAD rules for T2 drains on ShowerSlope (from KBRS)
+    // Thicknesses KBRS makes (customers can only pick from these)
+    thicknesses: [1.5, 2, 2.5, 3, 3.5, 4],
+    minZeroPlane: 0.5625,     // the thinnest zero plane allowed (1.5" pan on the first run tier)
+    pocketExtra: 0.1875,      // FloFx pocket depth = thickness - zero plane + 0.1875
     T2: {
       drain1: 4.25,           // drain hole diameter
       drain2: 6.75,           // recessed area around the drain
@@ -402,20 +413,23 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return { x: nx, y: ny, any: any || nx || ny };
   }
   function drainNearWall() { return drainNear().any; }
-  function pointMin() { return RULES.point.outerDia / 2 + Math.max(RULES.point.minEdgeToWall, flatW() + 0.5); }
+  function drainModel() { return byId(RULES.point.models, state.point.model) || RULES.point.models[0]; }
+  function drainHalf() { return drainModel().outer.size / 2; }   // center to the edge of the recess or pocket
+  function pointMin() { return drainHalf() + Math.max(RULES.point.minEdgeToWall, flatW() + 0.5); }
 
   /* ---------- T2 internal CAD numbers ---------- */
   function t2() {
-    var T = RULES.T2, p = pointPos(), f = flatW(), r2 = T.drain2 / 2;
+    var T = RULES.T2, p = pointPos(), f = flatW(), r2 = drainHalf();
     var corners = inset(poly(), f), far = corners[0], best = -1;
     corners.forEach(function (c) { var dd = Math.hypot(c[0] - p.x, c[1] - p.y); if (dd > best) { best = dd; far = c; } });
     var run = best - r2, row = T.table[0];
     for (var i = 0; i < T.table.length; i++) { if (run <= T.table[i].maxRun) { row = T.table[i]; break; } }
-    var req = state.point.thickness === "auto" ? row.thickness : Math.max(row.thickness, +state.point.thickness);
+    var req = state.point.thickness === "auto" || +state.point.thickness - row.rise < RULES.minZeroPlane - 1e-9 ? row.thickness : +state.point.thickness;
     return {
       code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f,
       stdThickness: row.thickness, thickness: req, custom: req !== row.thickness, rise: row.rise,
-      zeroPlane: req - row.rise, holeDepth: req + T.holeCut, recessDepth: req + T.recessCut
+      zeroPlane: req - row.rise, holeDepth: req + T.holeCut, recessDepth: req + T.recessCut,
+      pocketDepth: req - (req - row.rise) + RULES.pocketExtra   // thickness - zero plane + 0.1875
     };
   }
   function n3(v) { return (Math.round(v * 10000) / 10000).toString(); }
@@ -659,7 +673,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var p = [], ax = longAxis(), L = state[ax], c = shipPos(), m = RULES.shipping.minPiece;
     if (c < m - 1e-9 || L - c < m - 1e-9) p.push("Each piece must be at least " + fmt(m) + " long. Keep the cut between " + fmt(m) + " and " + fmt(L - m) + ".");
     if (state.drain === "point") {
-      var d = pointPos(), dc = ax === "w" ? d.x : d.y, gap = RULES.point.outerDia / 2 + RULES.shipping.drainClear;
+      var d = pointPos(), dc = ax === "w" ? d.x : d.y, gap = drainHalf() + RULES.shipping.drainClear;
       if (Math.abs(dc - c) < gap) p.push("<strong>The cut runs through the drain.</strong> Keep it at least " + fmt(gap) + " from the drain center.");
     } else {
       var R = linRect(), lo = ax === "w" ? R.x : R.y, hi = lo + (ax === "w" ? R.w : R.h);
@@ -912,7 +926,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     // drain + slope lines
     if (mode !== "size" && state.drain === "point") {
-      var p = pointPos(), px = X(p.x), py = Y(p.y), r = Math.max(RULES.point.outerDia / 2 * s, 7 * k), bad = pointProblems().length > 0;
+      var p = pointPos(), px = X(p.x), py = Y(p.y), DM = drainModel(), r = Math.max(DM.outer.size / 2 * s, 7 * k), bad = pointProblems().length > 0;
       var slopeA = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"';
       // slope sweeps from the flat spot line to the drain
       IN.forEach(function (c) {
@@ -929,11 +943,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         out.push(accDim(xr + dr, y0, xr + dr, py, fmt(p.y), true, near.y));
       }
       // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
-      var r1 = r * (RULES.T2.drain1 / RULES.T2.drain2);
-      var grate = state.point.grate === "square"
+      var r1 = r * (DM.inner.size / DM.outer.size);
+      var grate = DM.inner.shape === "square" || (DM.grates && state.point.grate === "square")
         ? '<rect x="' + (px - r1 * 0.85) + '" y="' + (py - r1 * 0.85) + '" width="' + r1 * 1.7 + '" height="' + r1 * 1.7 + '" fill="var(--surface)" stroke="var(--drain)" stroke-width="1"/>'
         : '<circle cx="' + px + '" cy="' + py + '" r="' + r1 + '" fill="var(--surface)" stroke="var(--drain)" stroke-width="1"/>';
-      var drainG = '<circle class="ring" cx="' + px + '" cy="' + py + '" r="' + r + '" fill="var(--recess)" stroke="' + (bad ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (bad ? 1.5 : 1) + '"/>' + grate;
+      var ringStroke = 'stroke="' + (bad ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (bad ? 1.5 : 1) + '"';
+      var outerShape = DM.outer.shape === "square"
+        ? '<rect class="ring" x="' + (px - r) + '" y="' + (py - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + (DM.outer.corner || 0) * s + '" fill="var(--recess)" ' + ringStroke + "/>"
+        : '<circle class="ring" cx="' + px + '" cy="' + py + '" r="' + r + '" fill="var(--recess)" ' + ringStroke + "/>";
+      var drainG = outerShape + grate;
       if (mode === "drain") out.push('<g class="drag" tabindex="0" role="slider" aria-label="Drain position" data-drag="point"><circle cx="' + px + '" cy="' + py + '" r="' + Math.max(r, 24 * k) + '" fill="transparent"/>' + drainG + '<g pointer-events="none">' + centerGuides + "</g></g>");
       else out.push(drainG + centerGuides);
     }
@@ -974,7 +992,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // order form (internal): the drain hole ring
     if (mode === "form" && state.drain === "point" && showInternal) {
       var ppI = pointPos();
-      out.push('<circle cx="' + X(ppI.x) + '" cy="' + Y(ppI.y) + '" r="' + RULES.T2.drain1 / 2 * s + '" fill="none" stroke="var(--warn)" stroke-width="1"/>');
+      var dmI = drainModel(), hi = dmI.inner.size / 2 * s;
+      out.push(dmI.inner.shape === "square"
+        ? '<rect x="' + (X(ppI.x) - hi) + '" y="' + (Y(ppI.y) - hi) + '" width="' + 2 * hi + '" height="' + 2 * hi + '" fill="none" stroke="var(--warn)" stroke-width="1"/>'
+        : '<circle cx="' + X(ppI.x) + '" cy="' + Y(ppI.y) + '" r="' + hi + '" fill="none" stroke="var(--warn)" stroke-width="1"/>');
     }
 
     // shipping cut / tiling line
@@ -1604,9 +1625,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
 
   function thickOptions() {
-    var std = t2().stdThickness;
-    return [{ id: "auto", name: "Standard" }].concat(RULES.T2.table.map(function (r) {
-      return { id: String(r.thickness), name: fmt(r.thickness), disabled: r.thickness <= std };
+    var t = t2();
+    return [{ id: "auto", name: "Standard (" + fmt(t.stdThickness) + ")" }].concat(RULES.thicknesses.map(function (v) {
+      return { id: String(v), name: fmt(v), disabled: v === t.stdThickness || v - t.rise < RULES.minZeroPlane - 1e-9 };
     }));
   }
   function renderPoint() {
@@ -1615,8 +1636,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div><h2>Place your drain.</h2><p class="lede">Choose the grate and where the drain sits. Measurements go to the center of the drain.</p></div>' +
       '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it. On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
         '<div class="fields">' +
-          '<div class="group"><span class="label">Drain model</span>' + seg("model", RULES.point.models, P.model) + "</div>" +
-          '<div class="group"><span class="label">Grate</span>' + seg("grate", RULES.point.grates, P.grate) + "</div>" +
+          '<div class="field"><label for="model">Drain model</label><select id="model">' + RULES.point.models.map(function (m) {
+            return '<option value="' + m.id + '"' + (m.id === drainModel().id ? " selected" : "") + ">" + m.name + "</option>";
+          }).join("") + "</select></div>" +
+          (drainModel().grates ? '<div class="group"><span class="label">Grate</span>' + seg("grate", RULES.point.grates, P.grate) + "</div>" : "") +
           '<div class="group"><span class="label">Drain location</span>' + seg("centered", [{ id: "yes", name: "Center of the pan" }, { id: "no", name: "Somewhere else" }], P.centered ? "yes" : "no") + "</div>" +
           '<div id="offsets"' + (P.centered ? " hidden" : "") + ">" +
             numField("px", "From left wall", "to drain center", pos.x) +
@@ -1633,7 +1656,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         "</div></div>" + rulesBox(["point"]);
 
     bindSeg("grate", function (v) { P.grate = v; renderPoint(); refreshLive(); });
-    bindSeg("model", function (v) { P.model = v; renderPoint(); refreshLive(); });
+    document.getElementById("model").addEventListener("change", function (e) { P.model = e.target.value; renderPoint(); refreshLive(); });
     bindSeg("flat", function (v) { P.flatCustom = v === "custom"; if (P.flatCustom && !P.flat) P.flat = RULES.flatSpot.standard; renderPoint(); refreshLive(); });
     bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
     bindNum("pf", function () { return flatW(); }, function (v) { P.flat = v; }, function (v) {
@@ -1790,7 +1813,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       ["Size (L \u00d7 W)", fmt(state.w) + " \u00d7 " + fmt(state.d), true]];
     if (state.drain === "point") {
       rows.push(["Drain model", byId(RULES.point.models, state.point.model).name]);
-      rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
+      if (drainModel().grates) rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
       rows.push(["Flat spot", fmt(flatW()), true]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
     } else if (state.drain === "linear") {
@@ -1842,6 +1865,17 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       list.map(function (c) { return "<li>" + (state.shape === "custom" ? letter(c.idx) + ": " : "") + one(c.inside) + "\u00b0 = A: " + one(c.A) + "</li>"; }).join("") +
       "</ul></div>";
   }
+  function cadDrainRows(t) {
+    var M = drainModel(), sz = function (part) { return (part.shape === "square" ? "\u25a1" + n3(part.size) + "\u2033 square" : "\u00d8" + n3(part.size) + "\u2033"); };
+    if (M.cut === "pocket") return [
+      ["Drain opening " + sz(M.inner), "cut depth " + n3(t.holeDepth) + "\u2033"],
+      ["Drain pocket " + sz(M.outer), "pocket " + n3(t.pocketDepth) + "\u2033 (thickness \u2212 ZP + " + RULES.pocketExtra + ")"]
+    ];
+    return [
+      ["Drain 1 \u00b7 hole " + sz(M.inner), "cut depth " + n3(t.holeDepth) + "\u2033"],
+      ["Drain 2 \u00b7 recess " + sz(M.outer), "cut depth " + n3(t.recessDepth) + "\u2033"]
+    ];
+  }
   function internalHtml() {
     var pr = production(), rows = [], extra = "";
     if (state.drain === "point") {
@@ -1853,10 +1887,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033 (outside of drain ring to flat spot line)"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
         ["Slope rise", n3(t.rise) + "\u2033 (2% nominal)"],
-        ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (raised to keep the slope)" : "")],
-        ["Drain 1 \u00b7 hole \u00d8" + n3(T.drain1) + "\u2033", "cut depth " + n3(t.holeDepth) + "\u2033"],
-        ["Drain 2 \u00b7 recess \u00d8" + n3(T.drain2) + "\u2033", "cut depth " + n3(t.recessDepth) + "\u2033"]
-      ]);
+        ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "")],
+      ]).concat(cadDrainRows(t));
     } else {
       rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"]];
       if (state.shape === "neo") rows.push(["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]);
@@ -1940,7 +1972,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var tt = t2();
       rows.push(["drain_model", byId(RULES.point.models, state.point.model).name]);
       rows.push(["drain_code", tt.code]);
-      rows.push(["drain_grate", byId(RULES.point.grates, state.point.grate).name]);
+      if (drainModel().grates) rows.push(["drain_grate", byId(RULES.point.grates, state.point.grate).name]);
       rows.push(["flat_spot_in", n3(tt.flat)]);
       rows.push(["thickness_in", n3(tt.thickness) + (tt.custom ? " (requested)" : "")]);
       rows.push(["longest_run_in", n3(Math.round(tt.run * 1000) / 1000)]);
