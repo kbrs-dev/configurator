@@ -819,17 +819,28 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   var VB_W = 400, VB_H = 300, view = null, drag = null, k = 1, planMode = null;
 
   function fitView(pad) {
-    // drain and review drawings need extra room on the right and bottom for the drain measurements
-    var M = (state.shape === "rect" || state.shape === "neo" ? 28 : 0) * k + (state.shape === "custom" ? 18 + Math.max(1, customLanes) * 20 + 14 + (showDims(planMode) ? 26 : 0) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
+    var M = planMargin();
     var sideways = planRot() % 180 !== 0, rw = sideways ? state.d : state.w, rd = sideways ? state.w : state.d;
     var s = pad * Math.min((VB_W - 2 * M) / rw, (VB_H - 2 * M) / rd);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
+  }
+  function planMargin() {
+    // drain and review drawings need extra room on the right and bottom for the drain measurements
+    return (state.shape === "rect" || state.shape === "neo" ? 10 : 0) * k + (state.shape === "custom" ? 18 + Math.max(1, customLanes) * 20 + 14 + (showDims(planMode) ? 26 : 0) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
   }
   function measureK(svg) {
     var cw = svg.clientWidth || VB_W;
     k = clamp(VB_W / cw, svg.id === "formplan" ? 0.55 : 0.8, 1.4);
     // phones: a taller drawing so the pan isn't squeezed by the labels around it
-    VB_H = cw < 500 ? 360 : 300;
+    var base = cw < 500 ? 360 : 300;
+    // tall pans get a taller drawing area so the shape fills it, up to about 60% of the screen height
+    if (svg.id !== "formplan") {
+      var sw = planRot() % 180 !== 0, aw = sw ? state.d : state.w, ad = sw ? state.w : state.d;
+      // just tall enough for the shape at full width, its labels, and the Rotate button at the top
+      var M = planMargin(), want = Math.round((VB_W - 2 * M) * ad / Math.max(aw, 1) + 2 * M + 24 * k);
+      var cap = Math.max(base, Math.round(VB_W * (window.innerHeight || 800) * 0.6 / cw));
+      VB_H = clamp(want, 240, Math.min(cap, cw < 500 ? 560 : 480));
+    } else VB_H = base;
     svg.setAttribute("viewBox", "0 0 " + VB_W + " " + VB_H);
   }
 
@@ -1513,9 +1524,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           P.map(function (p, i) { var q = P[(i + 1) % P.length]; return numField("sl" + i, letter(i) + "\u2013" + letter((i + 1) % P.length), "", Math.hypot(q[0] - p[0], q[1] - p[1])); }).join("") + "</div>";
     } else {
       fields =
+        '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Square L&amp;W</label>" +
         numField("w", "Length", "", state.w) +
-        numField("d", "Width", "", state.d) +
-        '<label class="check"><input type="checkbox" id="square"' + (state.square ? " checked" : "") + "> Keep it square</label>";
+        numField("d", "Width", "", state.d);
     }
     var hint = {
       rect: "Drag any side to adjust the size.",
