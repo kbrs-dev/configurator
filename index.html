@@ -887,7 +887,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // flat spot: a perimeter line on point drains; optional flat areas on linear drains
     var fa = 'fill="none" stroke="var(--accent)" stroke-width="0.6" stroke-dasharray="3 2"';
     // drawn at least 3px in from the edge so it stays visible on very large pans
-    var visFlat = Math.max(flatW(), 3 * k / s), IN = state.drain === "point" ? inset(PP, visFlat) : null;
+    // at least 6px per inch of flat spot, so 1/2" always looks half as deep as 1" even on large pans
+    var visFlat = Math.max(flatW(), flatW() * 6 * k / s), IN = state.drain === "point" ? inset(PP, visFlat) : null;
     if (IN) out.push('<path d="' + pathOf(IN, X, Y) + '" ' + fa + "/>");
     if (mode !== "size" && state.drain === "linear" && state.linear.flat.on) {
       var lf = state.linear.flat, lfw = lf.width * s, fz = 'fill="var(--accent)" fill-opacity="0.12" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3"';
@@ -1646,7 +1647,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("py", "From back wall", "to drain center", pos.y) +
           "</div>" +
           '<div class="group"><span class="label">Flat border <span class="sub">level strip around the edge, shown dashed on the drawing</span></span>' +
-            seg("flat", [{ id: "std", name: (drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard)) + " standard" }, { id: "custom", name: "Custom width" }], P.flatCustom ? "custom" : "std") +
+            seg("flat", [{ id: "std", name: (drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard)) }, { id: "custom", name: "Custom width" }], P.flatCustom ? "custom" : "std") +
             '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Flat border width", "", flatW()) + "</div></div>" +
           '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
             '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
@@ -1680,7 +1681,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var tips = drainNear().any && !pointProblems().length ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
       document.getElementById("alerts").innerHTML = alertsHtml(pointProblems().concat(tips));
       var stdBtn = $step.querySelector('[data-seg="flat"] [data-val="std"]');
-      if (stdBtn) stdBtn.textContent = (drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard)) + " standard";
+      if (stdBtn) stdBtn.textContent = drainNearWall() ? fmt(RULES.point.nearWallFlat) : fmt(RULES.flatSpot.standard);
     };
     drawPlan("drain", false);
     live();
@@ -2021,7 +2022,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Product", drain.name, "", stepIndex("drain")) +
             row("Shape and size", shapeName(), shapeSummary() + " \u00b7 " + (panArea() / 144).toFixed(1) + " sq ft \u00b7 slopes " + RULES.slope, stepIndex("size")) +
             row("Drain", drainLine, drainSub, stepIndex("location")) +
-            row(state.drain === "point" ? "Flat border" : "Flat areas", state.drain === "point" ? fmt(flatW()) + (state.point.flatCustom ? " custom" : " standard") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
+            row(state.drain === "point" ? "Flat border" : "Flat areas", state.drain === "point" ? fmt(flatW()) + (state.point.flatCustom ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
