@@ -312,10 +312,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     shipping: {
       recommendOver: 72,      // PLACEHOLDER: suggest a shipping cut when the longest side is over this
       machine: { short: 85, long: 144 }, // CNC bed (KBRS). Pans can be rotated: fits if short side <= 85 and long side <= 144.
-                              // A pan that doesn't fit is TILED in Aspire: two even pieces, no 1/2" added.
+                              // A pan that doesn't fit is TILED in Aspire: two even pieces (moved off center to stay 3" clear of the drain), no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
       minPiece: 12,           // PLACEHOLDER: shortest piece either side of a cut
-      drainClear: 2           // PLACEHOLDER: cut must stay this far from the drain edge
+      drainClear: 2,          // PLACEHOLDER: cut must stay this far from the drain edge
+      tileDrainClear: 3       // KBRS: a tile line stays at least 3" from the drain edge (never cuts through a drain)
     },
     linear: {
       types: [
@@ -473,16 +474,47 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (halvesFit(other)) return { axis: other, fits: true };
     return { axis: ax, fits: false };
   }
+  // Where the tile line goes along the split side: halfway, unless that is within 3" of the drain edge,
+  // then the nearest spot just clear of the drain where both pieces still fit the machine
+  function tilePos(ax) {
+    var L = state[ax], other = ax === "w" ? state.d : state.w, gap = RULES.shipping.tileDrainClear, P32 = RULES.precision, zones = [], c = L / 2;
+    if (state.drain === "point") { var d = pointPos(), dc = ax === "w" ? d.x : d.y, h = drainHalf(); zones.push([dc - h - gap, dc + h + gap]); }
+    else if (state.drain === "linear") { var R = linRect(), lo = ax === "w" ? R.x : R.y; zones.push([lo - gap, lo + (ax === "w" ? R.w : R.h) + gap]); }
+    function bad(x) { return zones.some(function (z) { return x > z[0] + 1e-9 && x < z[1] - 1e-9; }); }
+    if (!bad(c)) return { at: c, moved: false, fits: true };
+    var cands = [];
+    zones.forEach(function (z) { cands.push(Math.floor(z[0] * P32) / P32, Math.ceil(z[1] * P32) / P32); });
+    cands = cands.filter(function (x) { return x > 0 && x < L && !bad(x); }).sort(function (a, b) { return Math.abs(a - c) - Math.abs(b - c); });
+    var fit = function (x) { return ax === "w" ? fitsMachine(x, other) && fitsMachine(L - x, other) : fitsMachine(other, x) && fitsMachine(other, L - x); };
+    for (var i = 0; i < cands.length; i++) if (fit(cands[i])) return { at: cands[i], moved: true, fits: true };
+    return { at: cands.length ? cands[0] : c, moved: true, fits: false };
+  }
+  // the tile line's position as measured on the order form, from the red L: "X 43\u2033" or "Y 43\u2033"
+  function tileFromL(ax, at) {
+    var fp = formXY([ax === "w" ? [at, 0] : [0, at]])[0], vertOnForm = (ax === "w") === (autoRot() % 180 === 0);
+    return (vertOnForm ? "X " + n3(Math.round(fp[0] * 1000) / 1000) : "Y " + n3(Math.round(fp[1] * 1000) / 1000)) + "\u2033 from the red L";
+  }
   function production() {
     var o = RULES.blankOversize, bw = state.w + o, bd = state.d + o, ax = longAxis();
     var split = mustSplit(), M = RULES.shipping.machine;
     var res = { blankW: bw, blankD: bd, axis: ax, mustSplit: split, pieces: 1, note: "" };
     if (split) {
-      var sp = splitAxis(); ax = res.axis = sp.axis;
+      var sp = splitAxis(); ax = sp.axis;
+      var tp = tilePos(ax);
+      if (!tp.fits) {   // the line can't clear the drain this way: split the other side if that works
+        var alt = ax === "w" ? "d" : "w", tpa = tilePos(alt);
+        if (tpa.fits) { ax = alt; tp = tpa; sp = { axis: alt, fits: true }; }
+      }
+      res.axis = ax;
+      var L = state[ax], a = tp.at + o / 2, b = L - tp.at + o / 2;   // each piece gets half of the 1" blank oversize
       var hw = ax === "w" ? bw / 2 : bw, hd = ax === "d" ? bd / 2 : bd;
-      res.pieces = 2; res.pieceW = hw; res.pieceD = hd;
-      res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece. Tile in Aspire: split the " + (ax === "w" ? "width" : "depth") + " evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks. No 1/2\u2033 added.";
-      if (!sp.fits) res.note += " Each half still doesn\u2019t fit the machine; needs review.";
+      res.pieces = 2; res.pieceW = hw; res.pieceD = hd; res.tileAt = tp.at; res.tileMoved = tp.moved;
+      var pieceTxt = function (v) { return ax === "w" ? n3(v) + " \u00d7 " + n3(bd) : n3(bw) + " \u00d7 " + n3(v); };
+      res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece. Tile in Aspire: " +
+        (tp.moved
+          ? "tile line at " + tileFromL(ax, tp.at) + " (moved off center to stay " + RULES.shipping.tileDrainClear + "\u2033 clear of the drain), giving " + pieceTxt(a) + " and " + pieceTxt(b) + " blanks."
+          : "split the " + (ax === "w" ? "width" : "depth") + " evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks.") + " No 1/2\u2033 added.";
+      if (!sp.fits || !tp.fits) res.note += " A piece still doesn\u2019t fit the machine; needs review.";
     } else if (state.ship.cut) {
       if (ax === "w") res.blankW += RULES.shipping.cutAllowance; else res.blankD += RULES.shipping.cutAllowance;
       res.pieces = 2;
@@ -1060,13 +1092,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // shipping cut / tiling line
     if (mode === "ship" || mode === "review" || mode === "form") {
       var pr = production(), cutAt = null;
-      if (pr.mustSplit) cutAt = state[pr.axis] / 2; else if (state.ship.cut) cutAt = shipPos();
+      if (pr.mustSplit) cutAt = pr.tileAt; else if (state.ship.cut) cutAt = shipPos();
       if (cutAt !== null && (pr.mustSplit ? (mode === "form" && showInternal) || mode === "ship" : true)) {
         var ca = 'stroke="var(--bad)" stroke-width="1.75" stroke-dasharray="8 4"';
         if (pr.axis === "w") out.push('<line x1="' + X(cutAt) + '" y1="' + (y0 - 6 * k) + '" x2="' + X(cutAt) + '" y2="' + (yb + 6 * k) + '" ' + ca + "/>");
         else out.push('<line x1="' + (x0 - 6 * k) + '" y1="' + Y(cutAt) + '" x2="' + (xr + 6 * k) + '" y2="' + Y(cutAt) + '" ' + ca + "/>");
         if (mode === "form" && showInternal) {
-          var lbl = pr.mustSplit ? "tile line" : "shipping cut", la = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--bad)" text-anchor="middle"';
+          var lbl = pr.mustSplit ? "tile line" + (pr.tileMoved ? " " + tileFromL(pr.axis, cutAt).split(" from")[0] : "") : "shipping cut", la = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--bad)" text-anchor="middle"';
           out.push(pr.axis === "w" ? tag(X(cutAt), y0 + 12 * k, lbl, la) : tag(x0 + W / 2, Y(cutAt) - 5 * k, lbl, la));
         }
       }
@@ -2194,7 +2226,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (which.indexOf("ship") > -1) {
       li.push("Shipping cut suggested when a side is over <code>" + fmt(RULES.shipping.recommendOver) + "</code> (placeholder).");
-      li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
+      li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces; the tile line moves off center to stay " + RULES.shipping.tileDrainClear + "\u2033 from the drain edge), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain (placeholders).");
     }
     return '<details class="rules"><summary>Rules used in this step</summary><ul>' + li.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></details>";
