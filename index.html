@@ -846,7 +846,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
     // rows outside the pan: custom side labels sit closest, then drain measurements, then the overall size
-    var isC = state.shape === "custom", dr = (isC ? 40 : 16) * k, ovr = (isC ? 42 : 14) * k;
+    if (state.shape === "custom") { var PL = poly(); customDims(PL, X, Y, s, polyArea(PL) > 0 ? 1 : -1); }   // count the dimension rows first
+    var isC = state.shape === "custom", dr = (isC ? 20 + Math.max(1, customLanes) * 22 + 2 : 16) * k, ovr = (isC ? 42 : 14) * k;
     // overall dimensions
     if (!isC) out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
     // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
@@ -900,13 +901,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (state.shape === "custom" && (mode === "size" || mode === "review" || mode === "form")) {
       var sgnA = polyArea(PP) > 0 ? 1 : -1, la2 = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--ink-2)" text-anchor="middle"';
-      PP.forEach(function (p, i) {
-        var q = PP[(i + 1) % PP.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (len < 0.01) return;
-        // each side gets its own dimension line, set out from the side with extension lines (CAD style)
-        var nx = (q[1] - p[1]) / len * sgnA, ny = -(q[0] - p[0]) / len * sgnA;   // outward normal
-        out.push(alignedDim(X(p[0]), Y(p[1]), X(q[0]), Y(q[1]), nx, ny, 20 * k, fmt(len)));
-      });
+      customDims(PP, X, Y, s, sgnA).forEach(function (d) { out.push(d); });
       out.push(cornerMarks(PP, X, Y));
     }
 
@@ -1024,7 +1019,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           // corner letters sit just outside the corner, on the line that splits it
           var c = CA[i], bx = c.u[0] + c.w[0], by = c.u[1] + c.w[1], bl = Math.hypot(bx, by);
           if (bl < 1e-6) { bx = -c.u[1]; by = c.u[0]; bl = 1; }
-          var dxc = (c.convex ? -bx : bx) / bl, dyc = (c.convex ? -by : by) / bl, dl = 1;
+          var dxc = -bx / bl, dyc = -by / bl, dl = 1;   // outside convex corners, inside the pan at inside corners
           var vx = X(p[0]), vy = Y(p[1]);
           out.push(vertexHandle(i, vx, vy, i === selV, vx + dxc / dl * 17 * k, vy + dyc / dl * 17 * k));
         });
@@ -1141,7 +1136,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     normalizeCustom();
   }
   // A dimension line parallel to a side, set out by `off`, with extension lines and a label that never reads upside down
-  function alignedDim(x1, y1, x2, y2, nx, ny, off, text) {
+  function alignedDim(x1, y1, x2, y2, nx, ny, off, text, ground) {
     var gap = 3 * k, a1 = [x1 + nx * off, y1 + ny * off], a2 = [x2 + nx * off, y2 + ny * off];
     var ext = 'stroke="var(--ink-2)" stroke-width="0.75"';
     var outS = '<line x1="' + (x1 + nx * gap) + '" y1="' + (y1 + ny * gap) + '" x2="' + (a1[0] + nx * gap) + '" y2="' + (a1[1] + ny * gap) + '" ' + ext + "/>" +
@@ -1152,9 +1147,54 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var mx = (a1[0] + a2[0]) / 2, my = (a1[1] + a2[1]) / 2, fs = 10.5 * k, bw = text.length * 6.4 * k + 8, bh = 15 * k;
     var len = Math.hypot(a2[0] - a1[0], a2[1] - a1[1]), push = len < bw + 6 ? bh : 0;   // too short for the label: it sits just outside the line
     return outS + '<g transform="translate(' + (mx + nx * push) + " " + (my + ny * push) + ") rotate(" + ang + ')">' +
-      '<rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/>' +
+      '<rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="' + (ground || "var(--bg)") + '"/>' +
       '<text x="0" y="' + 3.6 * k + '" font-family="var(--font-mono)" font-size="' + fs + '" font-weight="500" fill="var(--ink)" text-anchor="middle">' + text + "</text></g>";
   }
+  /* Side dimensions for custom outlines.
+     Straight (level or upright) sides that can "see" past the outline are dimensioned outside the overall shape,
+     chained along that side in rows (lanes) so they never overlap. Sides boxed in by the pan (inside a notch)
+     and angled sides keep a dimension close to the side, set out only as far as the open space allows. */
+  function customDims(P, X, Y, sc, sgn) {
+    var n = P.length, out = [], sides = { left: [], right: [], top: [], bottom: [] }, local = [];
+    P.forEach(function (p, i) {
+      var q = P[(i + 1) % n], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (len < 0.01) return;
+      var nx = (q[1] - p[1]) / len * sgn, ny = -(q[0] - p[0]) / len * sgn;   // outward normal
+      var mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, axis = Math.abs(nx) > 0.999 ? "x" : Math.abs(ny) > 0.999 ? "y" : null;
+      // how far the open space reaches straight out from the side before it meets the pan again
+      var reach = 0, edgeOut = axis === "x" ? (nx > 0 ? state.w - mx : mx) : axis === "y" ? (ny > 0 ? state.d - my : my) : Math.max(state.w, state.d), clear = true;
+      for (var t = 0.25; t <= edgeOut + 0.01; t += 0.25) { if (inPoly(P, mx + nx * t, my + ny * t)) { clear = false; break; } reach = t; }
+      var item = { p: p, q: q, nx: nx, ny: ny, len: len };
+      if (axis && clear) {
+        var side = axis === "x" ? (nx > 0 ? "right" : "left") : (ny > 0 ? "bottom" : "top");
+        item.lo = axis === "x" ? Math.min(p[1], q[1]) : Math.min(p[0], q[0]);
+        item.hi = axis === "x" ? Math.max(p[1], q[1]) : Math.max(p[0], q[0]);
+        sides[side].push(item);
+      } else { item.reach = reach; local.push(item); }
+    });
+    var lanesUsed = 0;
+    Object.keys(sides).forEach(function (side) {
+      var lanes = [];
+      sides[side].sort(function (a, b) { return a.lo - b.lo; }).forEach(function (it) {
+        var L = 0; while (lanes[L] !== undefined && it.lo < lanes[L] - 1e-6) L++;
+        lanes[L] = it.hi; lanesUsed = Math.max(lanesUsed, L + 1);
+        // distance from the side out to its lane, in drawing units
+        var base = side === "right" ? (state.w - it.p[0]) : side === "left" ? it.p[0] : side === "bottom" ? (state.d - it.p[1]) : it.p[1];
+        out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), it.nx, it.ny, base * sc + (20 + L * 22) * k, fmt(it.len)));
+      });
+    });
+    local.forEach(function (it) {
+      if (it.reach * sc < 40 * k) {
+        // not enough open space outside (a narrow notch): dimension it just inside the pan instead
+        out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), -it.nx, -it.ny, 14 * k, fmt(it.len), "var(--pan)"));
+        return;
+      }
+      out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), it.nx, it.ny, Math.min(20 * k, it.reach * sc * 0.45), fmt(it.len)));
+    });
+    customLanes = lanesUsed;
+    return out;
+  }
+  var customLanes = 1;
   function dimBadge(x, y, letterText) {
     var r = 8 * k;
     return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="var(--accent)"/>' +
