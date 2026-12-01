@@ -1655,7 +1655,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             return '<option value="' + m.id + '"' + (m.id === drainModel().id ? " selected" : "") + ">" + m.name + "</option>";
           }).join("") + "</select></div>" +
           (drainModel().grates ? '<div class="group"><span class="label">Grate</span>' + seg("grate", RULES.point.grates, P.grate) + "</div>" : "") +
-          '<div class="group"><span class="label">Drain location</span>' + seg("centered", [{ id: "yes", name: "Center of the pan" }, { id: "no", name: "Somewhere else" }], P.centered ? "yes" : "no") + "</div>" +
+          '<div class="group"><span class="label">Drain location</span>' + seg("centered", [{ id: "yes", name: "Center" }, { id: "no", name: "Custom" }], P.centered ? "yes" : "no") + "</div>" +
           '<div id="offsets"' + (P.centered ? " hidden" : "") + ">" +
             numField("px", "From left wall", "to drain center", pos.x) +
             numField("py", "From back wall", "to drain center", pos.y) +
