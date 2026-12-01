@@ -132,6 +132,7 @@ p { margin: 0; }
 .pencil { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .pencil:hover { border-color: var(--accent); color: var(--accent); }
 .flatval .linkish { font-family: var(--font-body); font-size: 13px; }
+.flatval.wrap { font-size: 14px; flex-wrap: wrap; row-gap: 6px; margin-bottom: 4px; }
 .group > .linkish { display: inline-block; margin-top: 10px; font-size: 13px; min-height: 24px; }
 .dimbadge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: var(--accent); color: var(--surface); font: 700 11px var(--font-body); margin-right: 6px; vertical-align: 1px; }
 .sizeline { margin: 0; font-family: var(--font-mono); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -420,6 +421,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function drainModel() { return byId(RULES.point.models, state.point.model) || RULES.point.models[0]; }
   function drainHalf() { return drainModel().outer.size / 2; }   // center to the edge of the recess or pocket
   // Per-side flat spot: one width per side of the outline (side i runs from corner i to corner i+1)
+  var flatEditing = false;   // per-side flat spot: fields and drag handles only show after the pencil is clicked
   function flatPer() { return !!state.point.flatPer && state.drain === "point"; }
   function flatWidths() {
     var n = poly().length, base = flatW(), S = state.point.flatSides || [], out = [];
@@ -926,6 +928,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var fws = state.drain === "point" ? flatWidths() : [0], visW = fws.map(function (w) { return Math.max(w, w * 6 * k / s); });
     var IN = state.drain === "point" ? inset(PP, visW) : null;
     if (IN && Math.max.apply(null, fws) > 0) out.push('<path d="' + pathOf(IN, X, Y) + '" ' + fa + "/>");
+    // per-side flat spot: each side of the dashed line can be dragged in or out
+    if (IN && flatPer() && flatEditing && mode === "drain") IN.forEach(function (c, i) {
+      var c2 = IN[(i + 1) % IN.length];
+      out.push(edgeHandle("fs" + i, X(c[0]), Y(c[1]), X(c2[0]), Y(c2[1]), "Flat spot F" + (i + 1)));
+    });
     // per-side flat spot: an F1, F2… bubble just inside each side (matching the fields)
     if (IN && flatPer() && mode !== "size") {
       var fsg = polyArea(PP) > 0 ? 1 : -1;
@@ -1421,6 +1428,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
       if (kind.charAt(0) === "v") { selV = +kind.slice(1); }
       var orig = kind === "point" ? pointPos() : kind === "linear" ? { s: linStart() } : kind === "leg" ? { gx: neoCut().x, gy: neoCut().y }
+        : kind.slice(0, 2) === "fs" ? flatWidths()
         : kind.charAt(0) === "e" ? state.custom.pts.map(function (q) { return [q[0], q[1]]; })
         : kind.charAt(0) === "v" ? state.custom.pts[+kind.slice(1)].slice() : null;
       if (kind === "wl" || kind === "dt") orig = { w: state.w, d: state.d, x0: view.x0, y0: view.y0, raw: rawPt(svg, e) };
@@ -1442,6 +1450,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   // Moves by dx/dy inches from the CURRENT state (keyboard) or from drag origin (pointer)
   function applyMove(kind, dx, dy, den, fromOrig) {
+    if (kind.slice(0, 2) === "fs") {
+      // a flat spot side moves along its inward normal; it stops before it would crowd the drain
+      var fi = +kind.slice(2), FP = poly(), fa = FP[fi], fb = FP[(fi + 1) % FP.length], fL = Math.hypot(fb[0] - fa[0], fb[1] - fa[1]) || 1, fsg = polyArea(FP) > 0 ? 1 : -1;
+      var inn = (-(fb[1] - fa[1]) / fL * fsg) * dx + ((fb[0] - fa[0]) / fL * fsg) * dy, cur = flatWidths(), dp = pointPos();
+      var fmax = Math.max(0, segDist(dp.x, dp.y, fa, fb) - drainHalf() - 0.5);
+      cur[fi] = clamp(snap((fromOrig ? fromOrig[fi] : cur[fi]) + inn, den), 0, Math.max(fmax, Math.min(cur[fi], fmax)));
+      state.point.flatSides = cur;
+      return;
+    }
     if (kind.charAt(0) === "v") { var vp = state.custom.pts[+kind.slice(1)]; vp[0] = Math.max(0, snap(vp[0] + dx, den)); vp[1] = Math.max(0, snap(vp[1] + dy, den)); return; }
     if (kind === "leg") { var tk = state.neo.corner === "fl" ? (dx - dy) / 2 : -(dx + dy) / 2; setCut(neoCut().x + tk, neoCut().y + tk, den); return; }
     if (kind.charAt(0) === "e") { moveEdge(+kind.slice(1), dx, dy, state.custom.pts, den); return; }
@@ -1473,6 +1490,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     syncLocationFields();
     if (kind === "w" || kind === "d" || kind === "wd" || kind === "wl" || kind === "dt" || kind === "leg") { setField("w", state.w); setField("d", state.d); setField("nf", state.w - neoCut().x); setField("ns", state.d - neoCut().y); }
     if (kind.charAt(0) === "v") { var cv = state.custom.pts[selV]; if (cv) { setField("vx", cv[0]); setField("vy", cv[1]); } }
+    if (kind.slice(0, 2) === "fs") setField(kind.replace("fs", "pf"), flatWidths()[+kind.slice(2)]);
     drawPlan(planMode, !!drag);
     refreshLive();
     if (refocus) { var again = document.querySelector('[data-drag="' + kind + '"]'); if (again) again.focus(); }
@@ -1692,7 +1710,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var P = state.point, pos = pointPos();
     $step.innerHTML =
       '<div><h2>Place your drain.</h2><p class="lede">Choose the grate and where the drain sits. Measurements go to the center of the drain.</p></div>' +
-      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it. On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it.' + (flatPer() && flatEditing ? " Drag a dashed flat spot line to change that side." : "") + ' On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
         '<div class="fields">' +
           '<div class="field"><label for="model">Drain model</label><select id="model">' + RULES.point.models.map(function (m) {
             return '<option value="' + m.id + '"' + (m.id === drainModel().id ? " selected" : "") + ">" + m.name + "</option>";
@@ -1704,7 +1722,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("py", "Drain center", "", pos.y) +
           "</div>" +
           '<div class="group"><span class="label">Perimeter Flat Spot: <span class="sub">Cut-to-Fit on site as needed for field adjustments.</span></span>' +
-            (flatPer() ? '<div class="flatsides">' + flatWidths().map(function (w, i) { return numField("pf" + i, "Flat spot", "", w); }).join("") + "</div>" +
+            (flatPer() ? (flatEditing
+                ? '<div class="flatsides">' + flatWidths().map(function (w, i) { return numField("pf" + i, "Flat spot", "", w); }).join("") + "</div>" +
+                  '<button type="button" class="linkish" id="flatdone">Done</button> \u00a0 '
+                : '<div class="flatval wrap"><span id="flatval">' + flatText() + '</span><button type="button" class="pencil" id="flatsedit" aria-label="Change each side of the flat spot"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></div>') +
               '<button type="button" class="linkish" id="flatper">Use one width for all sides</button></div>' : "") +
             (flatPer() ? "" : '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
               (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the perimeter flat spot width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
@@ -1727,11 +1748,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (fa) fa.addEventListener("click", function () { P.flatCustom = false; renderPoint(); refreshLive(); });
     bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
     document.getElementById("flatper").addEventListener("click", function () {
-      if (flatPer()) { P.flatPer = false; }
-      else { P.flatSides = flatWidths(); P.flat = flatW(); P.flatCustom = true; P.flatPer = true; }
+      if (flatPer()) { P.flatPer = false; flatEditing = false; }
+      else { P.flatSides = flatWidths(); P.flat = flatW(); P.flatCustom = true; P.flatPer = true; flatEditing = true; }
       renderPoint(); refreshLive();
     });
-    if (flatPer()) flatWidths().forEach(function (w, i) {
+    var fse = document.getElementById("flatsedit"), fdn = document.getElementById("flatdone");
+    if (fse) fse.addEventListener("click", function () { flatEditing = true; renderPoint(); refreshLive(); var i0 = document.getElementById("in-pf0"); if (i0) i0.focus(); });
+    if (fdn) fdn.addEventListener("click", function () { flatEditing = false; renderPoint(); refreshLive(); });
+    if (flatPer() && flatEditing) flatWidths().forEach(function (w, i) {
       var lb = document.querySelector('label[for="in-pf' + i + '"]');
       if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge" aria-hidden="true">F' + (i + 1) + "</span>");
       bindNum("pf" + i, function () { return flatWidths()[i]; }, function (v) { var S = flatWidths(); S[i] = v; P.flatSides = S; }, function (v) {
@@ -1762,7 +1786,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (!drag) drawPlan("drain", false);
       var tips = drainNear().any && !pointProblems().length ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
       document.getElementById("alerts").innerHTML = alertsHtml(pointProblems().concat(tips));
-      var fv = document.getElementById("flatval"); if (fv) fv.textContent = fmt(flatW());
+      var fv = document.getElementById("flatval"); if (fv) fv.textContent = flatPer() ? flatText() : fmt(flatW());
     };
     drawPlan("drain", false);
     live();
