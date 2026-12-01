@@ -302,8 +302,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     },
     flatSpot: {
       standard: 1,            // perimeter flat spot on custom ShowerSlope point drains
-      min: 0.5,               // PLACEHOLDER
-      max: 6                  // PLACEHOLDER
+      min: 0                  // customers can enter any width from 0 up (no maximum)
     },
     blankOversize: 1,         // every base is cut 1" bigger, then trimmed clean (internal only)
     shipping: {
@@ -792,7 +791,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     $step.querySelectorAll('[data-nudge="' + id + '"]').forEach(function (b) {
       b.addEventListener("click", function () {
         var v = snap(get() + (+b.dataset.dir) / RULES.stepButton, RULES.precision);
-        if (v <= 0) return;
+        if (v < 0 || (v === 0 && id !== "pf")) return;   // only the flat spot may go down to 0
         input.value = fmt(v, true); commit(true);
       });
     });
@@ -893,7 +892,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // drawn at least 3px in from the edge so it stays visible on very large pans
     // at least 6px per inch of flat spot, so 1/2" always looks half as deep as 1" even on large pans
     var visFlat = Math.max(flatW(), flatW() * 6 * k / s), IN = state.drain === "point" ? inset(PP, visFlat) : null;
-    if (IN) out.push('<path d="' + pathOf(IN, X, Y) + '" ' + fa + "/>");
+    if (IN && flatW() > 0) out.push('<path d="' + pathOf(IN, X, Y) + '" ' + fa + "/>");
     if (mode !== "size" && state.drain === "linear" && state.linear.flat.on) {
       var lf = state.linear.flat, lfw = lf.width * s, fz = 'fill="var(--accent)" fill-opacity="0.12" stroke="var(--accent)" stroke-width="1" stroke-dasharray="6 3"';
       var strips = "";
@@ -1671,7 +1670,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (fa) fa.addEventListener("click", function () { P.flatCustom = false; renderPoint(); refreshLive(); });
     bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
     bindNum("pf", function () { return flatW(); }, function (v) { P.flat = v; }, function (v) {
-      return v < RULES.flatSpot.min || v > RULES.flatSpot.max ? "Use " + fmt(RULES.flatSpot.min) + " to " + fmt(RULES.flatSpot.max) + "." : "";
+      return v < RULES.flatSpot.min ? "Use " + fmt(RULES.flatSpot.min) + " or more." : "";
     });
     bindSeg("centered", function (v) {
       var p = pointPos(); P.centered = v === "yes";
@@ -2066,7 +2065,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       li.push("Drain outside diameter <code>" + fmt(RULES.point.outerDia) + "</code> (Pan Designer).");
       li.push("Drain edge at least <code>" + fmt(RULES.point.minEdgeToWall) + "</code> from every wall, so the center is at least <code>" + fmt(pointMin()) + "</code> from each wall (placeholder).");
       li.push("Grate choices: round or square (earlier configurator; to confirm).");
-      li.push("Flat border <code>" + fmt(RULES.flatSpot.standard) + "</code> standard; custom <code>" + fmt(RULES.flatSpot.min) + "</code> to <code>" + fmt(RULES.flatSpot.max) + "</code> (range is a placeholder).");
+      li.push("Perimeter Flat Spot <code>" + fmt(RULES.flatSpot.standard) + "</code> standard; custom <code>" + fmt(RULES.flatSpot.min) + "</code> and up.");
       li.push("Thickness comes from the T2 run table; customers can only request thicker, never thinner.");
     }
     if (which.indexOf("linear") > -1) {
