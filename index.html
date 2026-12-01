@@ -803,7 +803,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function fitView(pad) {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
-    var M = (state.shape === "rect" || state.shape === "neo" ? 28 : 0) * k + (state.shape === "custom" ? (showDims(planMode) ? 90 : 72) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
+    var M = (state.shape === "rect" || state.shape === "neo" ? 28 : 0) * k + (state.shape === "custom" ? 18 + Math.max(1, customLanes) * 20 + 14 + (showDims(planMode) ? 26 : 0) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
     var sideways = planRot() % 180 !== 0, rw = sideways ? state.d : state.w, rd = sideways ? state.w : state.d;
     var s = pad * Math.min((VB_W - 2 * M) / rw, (VB_H - 2 * M) / rd);
     return { s: s, x0: (VB_W - state.w * s) / 2, y0: (VB_H - state.d * s) / 2 };
@@ -830,7 +830,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     planMode = mode;
     rotOverride = targetId ? autoRot() : null;   // the order form turns itself to match the machine bed
     measureK(svg);
-    if (!keepView || !view) view = fitView(mode === "size" ? 0.8 : 0.95);
+    var padF = mode === "size" ? 0.94 : 0.98;
+    if (state.shape === "custom" && (!keepView || !view)) {   // a quick pass to count the rows of side dimensions, so the margin fits them
+      var v0 = fitView(padF), P0 = poly();
+      customDims(P0, function (x) { return v0.x0 + x * v0.s; }, function (y) { return v0.y0 + y * v0.s; }, v0.s, polyArea(P0) > 0 ? 1 : -1, mode === "size");
+    }
+    if (!keepView || !view) view = fitView(padF);
     var s = view.s, x0 = view.x0, y0 = view.y0;
     function X(x) { return x0 + x * s; }
     function Y(y) { return y0 + y * s; }
@@ -846,7 +851,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
     // rows outside the pan: custom side labels sit closest, then drain measurements, then the overall size
-    if (state.shape === "custom") { var PL = poly(); customDims(PL, X, Y, s, polyArea(PL) > 0 ? 1 : -1); }   // count the dimension rows first
+    if (state.shape === "custom") { var PL = poly(); customDims(PL, X, Y, s, polyArea(PL) > 0 ? 1 : -1, mode === "size"); }   // count the dimension rows first
     var isC = state.shape === "custom", dr = (isC ? 20 + Math.max(1, customLanes) * 22 + 2 : 16) * k, ovr = (isC ? 42 : 14) * k;
     // overall dimensions
     if (!isC) out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
@@ -901,7 +906,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (state.shape === "custom" && (mode === "size" || mode === "review" || mode === "form")) {
       var sgnA = polyArea(PP) > 0 ? 1 : -1, la2 = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--ink-2)" text-anchor="middle"';
-      customDims(PP, X, Y, s, sgnA).forEach(function (d) { out.push(d); });
+      customDims(PP, X, Y, s, sgnA, mode === "size").forEach(function (d) { out.push(d); });
       out.push(cornerMarks(PP, X, Y));
     }
 
@@ -1154,8 +1159,36 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
      Straight (level or upright) sides that can "see" past the outline are dimensioned outside the overall shape,
      chained along that side in rows (lanes) so they never overlap. Sides boxed in by the pan (inside a notch)
      and angled sides keep a dimension close to the side, set out only as far as the open space allows. */
-  function customDims(P, X, Y, sc, sgn) {
-    var n = P.length, out = [], sides = { left: [], right: [], top: [], bottom: [] }, local = [];
+  function customDims(P, X, Y, sc, sgn, withBubbles) {
+    var n = P.length, out = [], sides = { left: [], right: [], top: [], bottom: [] }, local = [], boxes = [];
+    // label box of a dimension (screen units), matching how alignedDim places its label
+    function labelBox(it, nx, ny, off) {
+      var x1 = X(it.p[0]), y1 = Y(it.p[1]), x2 = X(it.q[0]), y2 = Y(it.q[1]);
+      var ax = (x1 + x2) / 2 + nx * off, ay = (y1 + y2) / 2 + ny * off, txt = fmt(it.len);
+      var bw = txt.length * 6.4 * k + 8, bh = 15 * k, len = Math.hypot(x2 - x1, y2 - y1), push = len < bw + 6 ? bh : 0;
+      ax += nx * push; ay += ny * push;
+      var upright = Math.abs(y2 - y1) > Math.abs(x2 - x1);
+      var hw = (upright ? bh : bw) / 2 + 0.5, hh = (upright ? bw : bh) / 2 + 0.5;
+      return { x0: ax - hw, x1: ax + hw, y0: ay - hh, y1: ay + hh };
+    }
+    function hits(b) { return overlap(b) > 0; }
+    // how much a label would cover things already placed (other labels count double, bubbles once)
+    function overlap(b) {
+      return boxes.reduce(function (sum, o) {
+        var w = Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0), h = Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0);
+        return w > 0 && h > 0 ? sum + w * h * (o.bubble ? 1 : 2) : sum;
+      }, 0);
+    }
+    // corner bubbles take their space first (same spot the size step draws them)
+    if (withBubbles) {
+      var CA = cornerAngles(P);
+      P.forEach(function (p, i) {
+        var c = CA[i], bx = c.u[0] + c.w[0], by = c.u[1] + c.w[1], bl = Math.hypot(bx, by);
+        if (bl < 1e-6) { bx = -c.u[1]; by = c.u[0]; bl = 1; }
+        var cxb = X(p[0]) - bx / bl * 17 * k, cyb = Y(p[1]) - by / bl * 17 * k, r = 10 * k;
+        boxes.push({ x0: cxb - r, x1: cxb + r, y0: cyb - r, y1: cyb + r, bubble: true });
+      });
+    }
     P.forEach(function (p, i) {
       var q = P[(i + 1) % n], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (len < 0.01) return;
@@ -1176,20 +1209,36 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     Object.keys(sides).forEach(function (side) {
       var lanes = [];
       sides[side].sort(function (a, b) { return a.lo - b.lo; }).forEach(function (it) {
-        var L = 0; while (lanes[L] !== undefined && it.lo < lanes[L] - 1e-6) L++;
-        lanes[L] = it.hi; lanesUsed = Math.max(lanesUsed, L + 1);
-        // distance from the side out to its lane, in drawing units
         var base = side === "right" ? (state.w - it.p[0]) : side === "left" ? it.p[0] : side === "bottom" ? (state.d - it.p[1]) : it.p[1];
-        out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), it.nx, it.ny, base * sc + (20 + L * 22) * k, fmt(it.len)));
+        // first row that's free along the side and where the label doesn't touch anything already placed
+        var L = 0, off, b;
+        for (; L < 6; L++) {
+          if (lanes[L] !== undefined && it.lo < lanes[L] - 1e-6) continue;
+          off = base * sc + (18 + L * 20) * k; b = labelBox(it, it.nx, it.ny, off);
+          if (!hits(b)) break;
+        }
+        if (L >= 6) { L = lanes.length; off = base * sc + (18 + L * 20) * k; b = labelBox(it, it.nx, it.ny, off); }
+        lanes[L] = Math.max(lanes[L] || -Infinity, it.hi); lanesUsed = Math.max(lanesUsed, L + 1);
+        boxes.push(b);
+        out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), it.nx, it.ny, off, fmt(it.len)));
       });
     });
+    // boxed-in and angled sides: try just outside (if there's room), then just inside, stepping out until clear
     local.forEach(function (it) {
-      if (it.reach * sc < 40 * k) {
-        // not enough open space outside (a narrow notch): dimension it just inside the pan instead
-        out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), -it.nx, -it.ny, 14 * k, fmt(it.len), "var(--pan)"));
-        return;
+      var tries = [];
+      if (it.reach * sc >= 30 * k) tries.push([1, Math.min(18 * k, it.reach * sc * 0.45)]);
+      [12, 28, 44, 60].forEach(function (o) { tries.push([-1, o * k]); });
+      if (it.reach * sc < 30 * k) tries.push([1, Math.max(8 * k, it.reach * sc * 0.45)]);
+      // the first spot that's clear; if none is, the one that covers the least
+      var pick = tries[0], b, bestCover = Infinity;
+      for (var t = 0; t < tries.length; t++) {
+        b = labelBox(it, it.nx * tries[t][0], it.ny * tries[t][0], tries[t][1]);
+        var cov = overlap(b);
+        if (cov < bestCover - 1e-6) { bestCover = cov; pick = tries[t]; }
+        if (cov === 0) break;
       }
-      out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), it.nx, it.ny, Math.min(20 * k, it.reach * sc * 0.45), fmt(it.len)));
+      b = labelBox(it, it.nx * pick[0], it.ny * pick[0], pick[1]); boxes.push(b);
+      out.push(alignedDim(X(it.p[0]), Y(it.p[1]), X(it.q[0]), Y(it.q[1]), it.nx * pick[0], it.ny * pick[0], pick[1], fmt(it.len), pick[0] < 0 ? "var(--pan)" : null));
     });
     customLanes = lanesUsed;
     return out;
