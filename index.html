@@ -315,7 +315,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
                               // A pan that doesn't fit is TILED in Aspire: two even pieces (moved off center to stay 3" clear of the drain), no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
       minPiece: 12,           // PLACEHOLDER: shortest piece either side of a cut
-      drainClear: 2,          // PLACEHOLDER: cut must stay this far from the drain edge
+      drainClear: 3,          // KBRS: a shipping cut stays at least 3" from the drain edge
       tileDrainClear: 3       // KBRS: a tile line stays at least 3" from the drain edge (never cuts through a drain)
     },
     linear: {
@@ -2227,7 +2227,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (which.indexOf("ship") > -1) {
       li.push("Shipping cut suggested when a side is over <code>" + fmt(RULES.shipping.recommendOver) + "</code> (placeholder).");
       li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces; the tile line moves off center to stay " + RULES.shipping.tileDrainClear + "\u2033 from the drain edge), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
-      li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain (placeholders).");
+      li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain edge (minimum piece is a placeholder).");
     }
     return '<details class="rules"><summary>Rules used in this step</summary><ul>' + li.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></details>";
   }
