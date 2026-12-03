@@ -1213,7 +1213,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     Object.keys(SROWS).forEach(function (j) { benchRows[edgeSide(+j) || "e" + j] = true; });
     var benchPush = 18 * k;   // how much further out things beyond a bench row move
     // circled letters name each measurement: A = length, B = width (matching the fields)
+    var fixedSpots = [];
     if (state.shape === "rect" || state.shape === "neo") {
+      fixedSpots.push([cx, y0 - ovr - 26 * k - (benchRows.top ? benchPush : 0)], [bRight ? bx0 + 26 * k : bx0 - 26 * k - (benchRows.left ? benchPush : 0), cy]);
       out.push(dimBadge(cx, y0 - ovr - 26 * k - (benchRows.top ? benchPush : 0), "A", "var(--ink)"));   // size letters match the black dimension lines
       out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k - (benchRows.left ? benchPush : 0), cy, "B", "var(--ink)"));
     }
@@ -1284,8 +1286,51 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // red-orange rows: corner to seat, seat, seat to the next one or the far corner, as one chained line outside the wall.
     // The row's first seat's S bubble starts it (like D1\u2026D4); a second seat's bubble ends it.
     // bubbles already spoken for: the D1\u2026D4 bubbles (drawn further down) and each seat bubble as it's placed
-    var taken = [];
-    if (showDims(mode)) drainList().forEach(function (p, di) { taken.push([x0 - Math.max(28 * k, targetId ? 36 : 0), yb + dr + di * 32 * k], [xr + dr + di * 32 * k, y0 - 22 * k]); });
+    // Row bubbles (D1\u2026D4, S1\u2026): each sits just past one end of its measurement row. As seen on screen (after any turn) it prefers
+    // the left end of a row that runs across and the top end of one that runs up and down, and takes the other end if that spot is taken.
+    var taken = [], pendingS = [];
+    function rotS(pt) {
+      var a = planRot() * Math.PI / 180, dx = pt[0] - VB_W / 2, dy = pt[1] - VB_H / 2;
+      return [VB_W / 2 + dx * Math.cos(a) - dy * Math.sin(a), VB_H / 2 + dx * Math.sin(a) + dy * Math.cos(a)];
+    }
+    function prefersP(p, q) {
+      var rp = rotS(p), rq = rotS(q);
+      return Math.abs(rq[0] - rp[0]) >= Math.abs(rq[1] - rp[1]) ? rp[0] <= rq[0] : rp[1] <= rq[1];
+    }
+    // every row bubble is asked for first, then they're placed together: each takes one end of its row, preferring the one above,
+    // so that none land on another (or on A / B); any left crowded steps further out, with a thin line back to its row
+    var rowReqs = [];
+    function rowBubble(p, q, label, color) { rowReqs.push({ p: p, q: q, label: label, color: color }); }
+    function placeRowBubbles() {
+      var g = Math.max(24 * k, targetId ? 34 : 0), near = 25 * k, n = rowReqs.length;
+      rowReqs.forEach(function (r) {
+        var L = Math.hypot(r.q[0] - r.p[0], r.q[1] - r.p[1]) || 1, ux = (r.q[0] - r.p[0]) / L, uy = (r.q[1] - r.p[1]) / L;
+        var atP = function (d) { return { end: r.p, at: [r.p[0] - ux * d, r.p[1] - uy * d] }; }, atQ = function (d) { return { end: r.q, at: [r.q[0] + ux * d, r.q[1] + uy * d] }; };
+        r.ends = prefersP(r.p, r.q) ? [atP, atQ] : [atQ, atP];
+      });
+      var clash = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]) < near; };
+      var best = null, bestCost = Infinity, combos = n <= 12 ? 1 << n : 1;
+      for (var m = 0; m < combos; m++) {
+        var spots = rowReqs.map(function (r, i) { return r.ends[(m >> i) & 1](g).at; }), cost = 0;
+        for (var i = 0; i < n; i++) {
+          if ((m >> i) & 1) cost += 1;   // the other end: a small cost
+          fixedSpots.forEach(function (f) { if (clash(spots[i], f)) cost += 100; });
+          for (var j2 = i + 1; j2 < n; j2++) if (clash(spots[i], spots[j2])) cost += 100;
+        }
+        if (cost < bestCost) { bestCost = cost; best = m; }
+      }
+      var done = fixedSpots.slice();
+      rowReqs.forEach(function (r, i) {
+        var pick = r.ends[(best >> i) & 1], c = pick(g), step = 0;
+        while (step < 4 && done.some(function (d) { return clash(c.at, d); })) { step++; c = pick(g + step * 26 * k); }
+        done.push(c.at);
+        if (step) {   // stepped out: a thin line from the row's end to the bubble
+          var dx = c.at[0] - c.end[0], dy = c.at[1] - c.end[1], dl = Math.hypot(dx, dy) || 1, stop = dl - 11 * k;
+          out.push('<line x1="' + c.end[0] + '" y1="' + c.end[1] + '" x2="' + (c.end[0] + dx / dl * stop) + '" y2="' + (c.end[1] + dy / dl * stop) + '" stroke="' + r.color + '" stroke-width="0.75" stroke-dasharray="2 2"/>');
+        }
+        out.push(dimBadge(c.at[0], c.at[1], r.label, r.color));
+      });
+    }
     Object.keys(SROWS).forEach(function (jk) {
       var j = +jk, E = panE[j], items = SROWS[jk], dOut = rowOut(j), sd = edgeSide(j), vert = Math.abs(E.d[1]) > Math.abs(E.d[0]);
       var at = function (along, outn) { return [E.a[0] + E.d[0] * along + E.n[0] * outn, E.a[1] + E.d[1] * along + E.n[1] * outn]; };
@@ -1298,18 +1343,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         var r0 = at(cuts[ci - 1], -dOut), r1 = at(cuts[ci], -dOut);
         out.push(accDim(X(r0[0]), Y(r0[1]), X(r1[0]), Y(r1[1]), fmt(cuts[ci] - cuts[ci - 1]), vert, false, "bench", osg));
       }
-      cuts.slice(1, -1).forEach(function (a1) { var w0 = at(a1, 0), w1 = at(a1, -dOut); out.push(guide(X(w0[0]), Y(w0[1]), X(w1[0]), Y(w1[1]), "var(--bench)")); });
-      var e0 = E.a, e1 = E.b, atEnd = e1[0] + e1[1] < e0[0] + e0[1] - 1e-6, startAt = atEnd ? E.len : 0;
+      cuts.forEach(function (a1) { var w0 = at(a1, 0), w1 = at(a1, -dOut); out.push(guide(X(w0[0]), Y(w0[1]), X(w1[0]), Y(w1[1]), "var(--bench)")); });
+      var rp = at(0, -dOut), rq = at(E.len, -dOut), P0 = [X(rp[0]), Y(rp[1])], Q0 = [X(rq[0]), Y(rq[1])], startAt = prefersP(P0, Q0) ? 0 : E.len;
       items.sort(function (x, y) { return Math.abs((x.a + x.b) / 2 - startAt) - Math.abs((y.a + y.b) / 2 - startAt); });
-      items.forEach(function (it, ii) {
-        var gapS = (sd === "bottom" || sd === "left" ? Math.max(28 * k, targetId ? 36 : 0) : 22 * k) / s, gapE = 22 * k / s, along;
-        if (ii === 1) along = atEnd ? -gapE : E.len + gapE;
-        else { var extra = (ii === 0 ? 0 : ii - 1) * 26 * k / s; along = atEnd ? E.len + gapS + extra : -gapS - extra; }
-        var tp = at(along, -dOut), dir = along < E.len / 2 ? -1 : 1, guard = 0;
-        while (guard++ < 6 && taken.some(function (t) { return Math.hypot(X(tp[0]) - t[0], Y(tp[1]) - t[1]) < 26 * k; })) { along += dir * 26 * k / s; tp = at(along, -dOut); }   // step further along the row until it's clear
-        taken.push([X(tp[0]), Y(tp[1])]);
-        seatTags.push(dimBadge(X(tp[0]), Y(tp[1]), it.q.label, "var(--bench)"));
-      });
+      items.forEach(function (it) { pendingS.push({ p: P0, q: Q0, label: it.q.label }); });   // placed once the D bubbles have their spots
     });
     if (FLv && (Math.max.apply(null, fws) > 0 || SEATS.length)) out.push('<path d="' + pathOf(FLv, X, Y) + '" ' + fa + "/>");
     // ridge: with two drains, the high line halfway between them
@@ -1404,8 +1441,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         out.push(accDim(x0, yb + dr + lane, px, yb + dr + lane, fmt(p.x), false, near.x, !!di));
         out.push(accDim(xr + dr + lane, y0, xr + dr + lane, py, fmt(p.y), true, near.y, !!di));
         // D1 / D2 bubbles name the two drain measurements (matching the fields); each sits on its dimension's row, just past the wall end
-        out.push(dimBadge(x0 - Math.max(28 * k, targetId ? 36 : 0), yb + dr + lane, b1, dc));   // clear of the red L on the order form
-        out.push(dimBadge(xr + dr + lane, y0 - 22 * k, b2, dc));
+        rowBubble([x0, yb + dr + lane], [px, yb + dr + lane], b1, dc);
+        rowBubble([xr + dr + lane, y0], [xr + dr + lane, py], b2, dc);
       }
       // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
       var r1 = r * (DM.inner.size / DM.outer.size);
@@ -1455,7 +1492,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       } else out.push(bar);
     }
 
+    pendingS.forEach(function (b) { rowBubble(b.p, b.q, b.label, "var(--bench)"); });
     seatTags.forEach(function (h) { out.push(h); });
+    placeRowBubbles();
     pickHandles.forEach(function (h) { out.push(h); });
     // order form (internal): the drain hole ring
     if (mode === "form" && state.drain === "point" && showInternal) {
