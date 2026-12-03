@@ -97,7 +97,7 @@ p { margin: 0; }
 .stage { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
 /* desktop: the drawing and its hint stay in view together while the fields scroll (the whole column sticks, so nothing slides over the hint) */
 @media (min-width: 761px) { .work > div:first-child { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); } }
-.stage svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.stage > svg { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .drag { cursor: grab; }
 .drag:active { cursor: grabbing; }
 .drag:focus { outline: none; }
@@ -111,7 +111,8 @@ p { margin: 0; }
 .vtx:hover .dot, .vtx.on .dot, .vtx:focus-visible .dot { opacity: 1; }
 @media (hover: none) { .vtx .dot { opacity: 0.5; } }
 .stage { position: relative; }
-.rotate { position: absolute; top: 8px; right: 8px; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13px var(--font-body); cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; z-index: 1; }
+.stagebar { display: flex; justify-content: flex-end; margin-bottom: 4px; }   /* the Rotate button gets its own row so it never covers the drawing */
+.rotate { min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13px var(--font-body); cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; z-index: 1; }
 .rotate:hover { border-color: var(--accent); }
 .hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
 .fields { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -1157,7 +1158,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var sw = planRot() % 180 !== 0, aw = sw ? state.d : state.w, ad = sw ? state.w : state.d;
       // just tall enough for the shape at full width, its labels, and the Rotate button at the top
       var mg = planMargins(), mw = sw ? mg.t + mg.b : mg.l + mg.r, mh = sw ? mg.l + mg.r : mg.t + mg.b;
-      var want = Math.round((VB_W - mw) * ad / Math.max(aw, 1) + mh + 24 * k);
+      var want = Math.round((VB_W - mw) * ad / Math.max(aw, 1) + mh);
       var cap = Math.max(base, Math.round(VB_W * (window.innerHeight || 800) * 0.6 / cw));
       VB_H = clamp(want, 240, Math.min(cap, cw < 500 ? 560 : 480));
     } else VB_H = base;
@@ -1165,8 +1166,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
 
   function planHtml(id) {
-    return '<div class="stage sticky"><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg>' +
-      '<button type="button" class="rotate" data-rotate aria-label="Rotate the drawing a quarter turn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotate view</button></div>';
+    return '<div class="stage sticky"><div class="stagebar"><button type="button" class="rotate" data-rotate aria-label="Rotate the drawing a quarter turn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotate view</button></div><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>';
   }
 
   function drawPlan(mode, keepView, targetId) {
@@ -1531,17 +1531,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     svg.innerHTML = out.join("");
     uprightText(svg);
-    // move the drawing down into spare room below it, so its top labels clear the Rotate view button
-    if (!targetId) {
-      var gRot = svg.querySelector("[data-rot]"), sr = svg.getBoundingClientRect();
-      if (gRot && sr.height > 0) {
-        if (!keepView || view.sh === undefined) {
-          var gr = gRot.getBoundingClientRect(), sc = VB_H / sr.height, topGap = (gr.top - sr.top) * sc, botGap = (sr.bottom - gr.bottom) * sc;
-          view.sh = Math.max(0, Math.min(48 * sc - topGap, botGap - 6 * sc));   // only as far as the room below allows
-        }
-        gRot.setAttribute("transform", "translate(0 " + view.sh + ") " + gRot.getAttribute("transform"));
-      }
-    }
     if (saved) { view = saved.view; k = saved.k; planMode = saved.planMode; VB_H = saved.vbh; return; }
     svg.querySelectorAll(".drag").forEach(bindDrag);
   }
