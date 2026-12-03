@@ -1139,7 +1139,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.shape !== "rect" || !showDims(planMode) || state.drain !== "point") return { t: M, l: M, r: M + ex, b: M + ex };
     var on = {}, tw = ex, R = seatRows();
     Object.keys(R).forEach(function (j) { on[edgeSide(+j)] = true; });
-    var tl = function (side) { return 58 * k + 8 + (on[side] ? 18 * k : 0); };
+    var tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0); };
     var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0) + 8; };
     return { t: tl("top"), l: tl("left"), r: rb("right"), b: rb("bottom") };
   }
@@ -1150,7 +1150,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function measureK(svg) {
     var cw = svg.clientWidth || VB_W;
-    k = clamp(VB_W / cw, svg.id === "formplan" ? 0.55 : 0.8, 1.4);
+    k = clamp(VB_W / cw, svg.id === "formplan" ? 0.55 : 0.8, svg.id === "formplan" ? 0.95 : 1.4);   // the order form keeps its labels smaller on phones so the pan has room
     // phones: a taller drawing so the pan isn't squeezed by the labels around it
     var base = cw < 500 ? 360 : 300;
     // tall pans get a taller drawing area so the shape fills it, up to about 60% of the screen height
@@ -1211,7 +1211,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // seats and benches get red-orange position measurements on a row of their own outside a wall
     var benchRows = {}, SROWS = mode !== "size" && showDims(mode) && state.drain === "point" ? seatRows() : {};
     Object.keys(SROWS).forEach(function (j) { benchRows[edgeSide(+j) || "e" + j] = true; });
-    var benchPush = 18 * k;   // how much further out things beyond a bench row move
+    var benchPush = 24 * k;   // how much further out things beyond a bench row move
     // circled letters name each measurement: A = length, B = width (matching the fields)
     var fixedSpots = [];
     if (state.shape === "rect" || state.shape === "neo") {
@@ -1302,29 +1302,33 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var rowReqs = [];
     function rowBubble(p, q, label, color) { rowReqs.push({ p: p, q: q, label: label, color: color }); }
     function placeRowBubbles() {
-      var g = 24 * k, near = 25 * k, n = rowReqs.length;
+      // choices for each bubble: its preferred end, the other end, or one step further out from the preferred end (with a thin line back);
+      // D bubbles are kept at their preferred end harder than S bubbles. Overlap is judged as seen on screen (bubbles stay upright when turned).
+      var g = 24 * k, n = rowReqs.length;
       rowReqs.forEach(function (r) {
         var L = Math.hypot(r.q[0] - r.p[0], r.q[1] - r.p[1]) || 1, ux = (r.q[0] - r.p[0]) / L, uy = (r.q[1] - r.p[1]) / L;
         var atP = function (d) { return { end: r.p, at: [r.p[0] - ux * d, r.p[1] - uy * d] }; }, atQ = function (d) { return { end: r.q, at: [r.q[0] + ux * d, r.q[1] + uy * d] }; };
-        r.ends = prefersP(r.p, r.q) ? [atP, atQ] : [atQ, atP];
+        var pf = prefersP(r.p, r.q) ? atP : atQ, ot = pf === atP ? atQ : atP, isD = r.label.charAt(0) === "D";
+        r.opts = [{ c: pf(g), cost: 0 }, { c: ot(g), cost: isD ? 3 : 1 }, { c: pf(g + 26 * k), cost: isD ? 4 : 2, step: true }];
+        r.opts.forEach(function (o) { o.scr = rotS(o.c.at); });
       });
-      var clash = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]) < near; };
-      var best = null, bestCost = Infinity, combos = n <= 12 ? 1 << n : 1;
+      var fixedScr = fixedSpots.map(rotS);
+      var clash = function (a, b) { return Math.abs(a[0] - b[0]) < 25 * k && Math.abs(a[1] - b[1]) < 18 * k; };
+      var best = null, bestCost = Infinity, combos = Math.pow(3, Math.min(n, 9));
       for (var m = 0; m < combos; m++) {
-        var spots = rowReqs.map(function (r, i) { return r.ends[(m >> i) & 1](g).at; }), cost = 0;
-        for (var i = 0; i < n; i++) {
-          if ((m >> i) & 1) cost += 1;   // the other end: a small cost
-          fixedSpots.forEach(function (f) { if (clash(spots[i], f)) cost += 100; });
-          for (var j2 = i + 1; j2 < n; j2++) if (clash(spots[i], spots[j2])) cost += 100;
+        var pick = [], mm = m, cost = 0;
+        for (var i = 0; i < n; i++) { pick.push(i < 9 ? mm % 3 : 0); mm = Math.floor(mm / 3); }
+        for (i = 0; i < n && cost < bestCost; i++) {
+          var oi = rowReqs[i].opts[pick[i]];
+          cost += oi.cost;
+          fixedScr.forEach(function (f) { if (clash(oi.scr, f)) cost += 100; });
+          for (var j2 = i + 1; j2 < n; j2++) if (clash(oi.scr, rowReqs[j2].opts[pick[j2]].scr)) cost += 100;
         }
-        if (cost < bestCost) { bestCost = cost; best = m; }
+        if (cost < bestCost) { bestCost = cost; best = pick; }
       }
-      var done = fixedSpots.slice();
       rowReqs.forEach(function (r, i) {
-        var pick = r.ends[(best >> i) & 1], c = pick(g), step = 0;
-        while (step < 4 && done.some(function (d) { return clash(c.at, d); })) { step++; c = pick(g + step * 26 * k); }
-        done.push(c.at);
-        if (step) {   // stepped out: a thin line from the row's end to the bubble
+        var o = r.opts[best[i]], c = o.c;
+        if (o.step) {   // stepped out: a thin line from the row's end to the bubble
           var dx = c.at[0] - c.end[0], dy = c.at[1] - c.end[1], dl = Math.hypot(dx, dy) || 1, stop = dl - 11 * k;
           out.push('<line x1="' + c.end[0] + '" y1="' + c.end[1] + '" x2="' + (c.end[0] + dx / dl * stop) + '" y2="' + (c.end[1] + dy / dl * stop) + '" stroke="' + r.color + '" stroke-width="0.75" stroke-dasharray="2 2"/>');
         }
@@ -1563,9 +1567,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push("</g>");
     // order form: a red L marks the drawing's origin for CAD (bottom-left corner of the drawing as shown)
     if (targetId) {
-      // right at the pan's bottom-left corner as shown (the drawing may be turned), just outside the outline
-      var cs = [[x0, y0], [xr, y0], [x0, yb], [xr, yb]].map(rotS);
-      var ox = Math.min.apply(null, cs.map(function (c) { return c[0]; })) - 4, oy = Math.max.apply(null, cs.map(function (c) { return c[1]; })) + 4, arm = 12;
+      // in the far bottom-left corner of the form drawing, well away from the pan and its measurements
+      var ox = 12, oy = VB_H - 12, arm = 14;
       out.push('<path aria-label="Drawing origin" d="M' + ox + " " + (oy - arm) + "V" + oy + "H" + (ox + arm) + '" fill="none" stroke="var(--bad)" stroke-width="2.25" stroke-linecap="square"/>');
     }
     svg.innerHTML = out.join("");
