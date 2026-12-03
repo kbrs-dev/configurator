@@ -13,6 +13,7 @@
   --ink-2: #57626a;
   --line: #d5d9d6;
   --accent: #008fbc;          /* KBRS blue */
+  --drain2: #1e7b34;          /* forest green: drain 2 and its D3 / D4 measurements */
   --accent-soft: #e0f2f8;
   --pan: #dfe3e0;
   --pan-edge: #47525a;
@@ -28,13 +29,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-    --accent: #2fb2dc; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
+    --accent: #2fb2dc; --drain2: #5cbf73; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
     --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-  --accent: #2fb2dc; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
+  --accent: #2fb2dc; --drain2: #5cbf73; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
   --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -134,6 +135,8 @@ p { margin: 0; }
 .pencil:hover { border-color: var(--accent); color: var(--accent); }
 .flatval .linkish { font-family: var(--font-body); font-size: 13px; }
 .dimbadge.grey { background: var(--ink-2); }
+.dimbadge.green { background: var(--drain2); }
+.dimbadge.ink { background: var(--ink); }
 .flatval.wrap { font-size: 14px; flex-wrap: wrap; row-gap: 6px; margin-bottom: 4px; }
 .group > .linkish { display: inline-block; align-self: flex-start; margin-top: 10px; font-size: 13px; min-height: 24px; }
 .seat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 2px; background: var(--surface); }
@@ -1093,7 +1096,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var s = pad * Math.min((aw - 2 * M - ex) / state.w, (ah - 2 * M - ex) / state.d);
     return { s: s, x0: (VB_W - state.w * s - ex) / 2, y0: (VB_H - state.d * s - ex) / 2 };
   }
-  function twoDrainExtra() { return twoDrains() && showDims(planMode) ? 56 * k : 0; }
+  function twoDrainExtra() { return twoDrains() && showDims(planMode) ? 32 * k : 0; }
   function planMargin() {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
     return  (state.shape === "rect" || state.shape === "neo" ? 10 : 0) * k + (state.shape === "custom" ? 18 + Math.max(1, customLanes) * 20 + 14 + (showDims(planMode) ? 26 : 0) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
@@ -1145,7 +1148,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push('<defs><marker id="tick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M5 0V10" stroke="var(--ink-2)" stroke-width="1.5"/></marker>' +
       '<marker id="wtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--warn)" stroke-width="1.5"/></marker>' +
       '<marker id="rtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--bad)" stroke-width="1.5"/></marker>' +
-      '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>');
+      '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker>' +
+      '<marker id="gtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--drain2)" stroke-width="1.5"/></marker></defs>');
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
     // rows outside the pan: custom side labels sit closest, then drain measurements, then the overall size
@@ -1158,8 +1162,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (!isC) out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
     // circled letters name each measurement: A = length, B = width (matching the fields)
     if (state.shape === "rect" || state.shape === "neo") {
-      out.push(dimBadge(cx, y0 - ovr - 26 * k, "A"));
-      out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k, cy, "B"));
+      out.push(dimBadge(cx, y0 - ovr - 26 * k, "A", "var(--ink)"));   // size letters match the black dimension lines
+      out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k, cy, "B", "var(--ink)"));
     }
 
 
@@ -1178,6 +1182,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     SEATS.forEach(function (q) {
       out.push('<path d="' + pathOf(q.pts, X, Y) + '" fill="var(--ink-2)" fill-opacity="0.1" stroke="var(--ink-2)" stroke-opacity="0.35" stroke-width="0.75"/>');
       var cxS = X(q.mid[0]), cyS = Y(q.mid[1]), room = q.type === "bench" ? Math.min(q.L, q.D) * s >= 34 * k : q.L * s >= 70 * k;
+      // too small on screen for the bubble to sit inside without hiding it: put the bubble just outside, past the diagonal or the bench front
+      var tiny = q.type === "bench" ? Math.min(q.L, q.D) * s < 22 * k : q.L * s < 48 * k;
+      if (tiny) {
+        var outP = q.type === "bench" ? q.at(q.off + q.L / 2, q.D + 12 * k / s) : q.pt(q.L / 2 + 12 * k / (s * Math.SQRT2), q.L / 2 + 12 * k / (s * Math.SQRT2));
+        cxS = X(outP[0]); cyS = Y(outP[1]);
+      }
       var ra = -planRot() * Math.PI / 180, so = function (d) { return [-d * Math.sin(ra), d * Math.cos(ra)]; }, o1 = so(room ? -6 * k : 0), o2 = so(9 * k);
       out.push(dimBadge(cxS + o1[0], cyS + o1[1], q.label, "var(--ink-2)"));
       if (room) out.push(tag(cxS + o2[0], cyS + o2[1] + 3.5 * k, q.type === "bench" ? fmt(q.L) + " bench" : fmt(q.L) + " seat", 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--ink-2)" text-anchor="middle"', "var(--pan)"));
@@ -1247,8 +1257,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (fl) out.push(dimLine(x0 - 14 * k, y0, x0 - 14 * k, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
       else out.push(dimLine(xr + wOff, y0, xr + wOff, Y(state.d - gc.y), fmt(state.d - gc.y), dimA, true));
       // C = straight front wall, D = straight side wall (A and B are the overall length and width)
-      out.push(dimBadge(fl ? (X(gc.x) + xr) / 2 : (x0 + X(state.w - gc.x)) / 2, yb + wOff + 26 * k, "C"));
-      out.push(dimBadge(fl ? x0 - 14 * k - 26 * k : xr + wOff + 26 * k, (y0 + Y(state.d - gc.y)) / 2, "D"));
+      out.push(dimBadge(fl ? (X(gc.x) + xr) / 2 : (x0 + X(state.w - gc.x)) / 2, yb + wOff + 26 * k, "C", "var(--ink)"));
+      out.push(dimBadge(fl ? x0 - 14 * k - 26 * k : xr + wOff + 26 * k, (y0 + Y(state.d - gc.y)) / 2, "D", "var(--ink)"));
       // label sits just outside the angled side, far enough out that it clears the line at any rotation
       // the angle is an internal CAD number: only the internal order form drawing shows it
       var lblA = fmt(Math.hypot(gc.x, gc.y));
@@ -1271,27 +1281,26 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       });
       drainList().forEach(function (p, di) {
       var px = X(p.x), py = Y(p.y), DM = drainModel(), r = Math.max(DM.outer.size / 2 * s, 7 * k);
-      var lane = di * 56 * k, b1 = di ? "D3" : "D1", b2 = di ? "D4" : "D2";
+      var lane = di * 32 * k, b1 = di ? "D3" : "D1", b2 = di ? "D4" : "D2", dc = di ? "var(--drain2)" : "var(--accent)";   // drain 1 blue, drain 2 forest green
       // position dims sit outside the pan (bottom and right), with guide lines from the drain center
       var centerGuides = "";
       if (showDims(mode)) {
         // guide lines are drawn over the drain so they meet at its center
-        centerGuides = guide(px, py, px, yb + dr + lane) + guide(px, py, xr + dr + lane, py) +
-          '<circle cx="' + px + '" cy="' + py + '" r="' + 1.6 * k + '" fill="var(--accent)"/>';
+        centerGuides = guide(px, py, px, yb + dr + lane, dc) + guide(px, py, xr + dr + lane, py, dc) +
+          '<circle cx="' + px + '" cy="' + py + '" r="' + 1.6 * k + '" fill="' + dc + '"/>';
         var near = drainNearAt(p);   // inside the suggested 10" from a wall: the measurement turns red
-        out.push(accDim(x0, yb + dr + lane, px, yb + dr + lane, fmt(p.x), false, near.x));
-        out.push(accDim(xr + dr + lane, y0, xr + dr + lane, py, fmt(p.y), true, near.y));
-        // D1 / D2 bubbles name the two drain measurements (matching the fields); pushed further out when the number sits outside a short line
-        var fitX = Math.abs(px - x0) >= fmt(p.x).length * 6.4 * k + 12, fitY = Math.abs(py - y0) >= fmt(p.y).length * 6.4 * k + 12;
-        out.push(dimBadge((x0 + px) / 2, yb + dr + lane + (fitX ? 20 : 36) * k, b1));
-        out.push(dimBadge(xr + dr + lane + (fitY ? 30 : 44) * k, (y0 + py) / 2, b2));
+        out.push(accDim(x0, yb + dr + lane, px, yb + dr + lane, fmt(p.x), false, near.x, !!di));
+        out.push(accDim(xr + dr + lane, y0, xr + dr + lane, py, fmt(p.y), true, near.y, !!di));
+        // D1 / D2 bubbles name the two drain measurements (matching the fields); each sits on its dimension's row, just past the wall end
+        out.push(dimBadge(x0 - 20 * k, yb + dr + lane, b1, dc));
+        out.push(dimBadge(xr + dr + lane, y0 - 20 * k, b2, dc));
       }
       // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
       var r1 = r * (DM.inner.size / DM.outer.size);
       var grate = DM.inner.shape === "square" || (DM.grates && state.point.grate === "square")
         ? '<rect x="' + (px - r1 * 0.85) + '" y="' + (py - r1 * 0.85) + '" width="' + r1 * 1.7 + '" height="' + r1 * 1.7 + '" fill="var(--surface)" stroke="var(--drain)" stroke-width="1"/>'
         : '<circle cx="' + px + '" cy="' + py + '" r="' + r1 + '" fill="var(--surface)" stroke="var(--drain)" stroke-width="1"/>';
-      var ringStroke = 'stroke="' + (bad ? "var(--warn)" : "var(--drain)") + '" stroke-width="' + (bad ? 1.5 : 1) + '"';
+      var ringStroke = 'stroke="' + (bad ? "var(--warn)" : di ? "var(--drain2)" : "var(--drain)") + '" stroke-width="' + (bad ? 1.5 : 1) + '"';
       var outerShape = DM.outer.shape === "square"
         ? '<rect class="ring" x="' + (px - r) + '" y="' + (py - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + (DM.outer.corner || 0) * s + '" fill="var(--recess)" ' + ringStroke + "/>"
         : '<circle class="ring" cx="' + px + '" cy="' + py + '" r="' + r + '" fill="var(--recess)" ' + ringStroke + "/>";
@@ -1641,10 +1650,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return a + '<g transform="translate(' + xa + " " + my + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + attrs + ">" + text + "</text></g>";
   }
   // Accent dimension outside the pan. The label sits on the line when it fits, otherwise one row further out.
-  function accDim(xa, ya, xb, yb2, text, vertical, warn) {
+  function accDim(xa, ya, xb, yb2, text, vertical, warn, green) {
     var len = vertical ? Math.abs(yb2 - ya) : Math.abs(xb - xa);
     if (len < 0.5) return "";
-    var col = warn ? "var(--bad)" : "var(--accent)", mk = warn ? "url(#rtick)" : "url(#atick)";
+    var col = warn ? "var(--bad)" : green ? "var(--drain2)" : "var(--accent)", mk = warn ? "url(#rtick)" : green ? "url(#gtick)" : "url(#atick)";
     var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= need, out = 6 * k + 12 * k;
     var line = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="' + col + '" stroke-width="1" marker-start="' + mk + '" marker-end="' + mk + '"/>';
     var attrs = 'font-family="var(--font-mono)" font-size="' + fs + '" fill="' + col + '" text-anchor="middle"';
@@ -1656,7 +1665,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var cy = (ya + yb2) / 2, tx = fits ? xa : xa + out;
     return line + '<g transform="translate(' + tx + " " + cy + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 3.8 * k + '" ' + attrs + ">" + text + "</text></g>";
   }
-  function guide(xa, ya, xb, yb2) { return '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="var(--accent)" stroke-width="0.75" stroke-opacity="0.6" stroke-dasharray="3 3"/>'; }
+  function guide(xa, ya, xb, yb2, col) { return '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="' + (col || "var(--accent)") + '" stroke-width="0.75" stroke-opacity="0.6" stroke-dasharray="3 3"/>'; }
   // label with a thin outline in the colour behind it, so lines under it don't cut through; labels inside the pan pass the pan colour
   function tag(x, y, text, attrs, halo) { return '<text x="' + x + '" y="' + y + '" ' + attrs + ' paint-order="stroke" stroke="' + (halo || "var(--bg)") + '" stroke-width="' + 3 * k + '">' + text + "</text>"; }
   function tagV(x, y, text, attrs) { return '<g transform="translate(' + x + " " + y + ') rotate(-90)">' + tag(0, 4 * k, text, attrs) + "</g>"; }
@@ -1921,7 +1930,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       // the fields carry the same circled letters as the drawing
       [["w", "A"], ["d", "B"]].forEach(function (f) {
         var lb = document.querySelector('label[for="in-' + f[0] + '"]');
-        if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge" aria-hidden="true">' + f[1] + "</span>");
+        if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge ink" aria-hidden="true">' + f[1] + "</span>");
       });
       document.getElementById("square").addEventListener("change", function (e) {
         state.square = e.target.checked;
@@ -1932,7 +1941,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (S === "neo") {
       [["w", "A"], ["d", "B"], ["nf", "C"], ["ns", "D"]].forEach(function (f) {
         var lb = document.querySelector('label[for="in-' + f[0] + '"]');
-        if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge" aria-hidden="true">' + f[1] + "</span>");
+        if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge ink" aria-hidden="true">' + f[1] + "</span>");
       });
       bindSeg("neocorner", function (v) { state.neo.corner = v; renderSize(); refreshLive(); });
       var mL = RULES.size.neoMinLeg;
@@ -2030,7 +2039,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("px", P.two ? "Drain 1 center" : "Drain center", "", pos.x) +
             numField("py", P.two ? "Drain 1 center" : "Drain center", "", pos.y) +
           "</div>" +
-          (P.two ? '<div class="seat"><div class="seathead"><strong>Drain 2</strong><button type="button" class="xbtn" id="deldrain" aria-label="Remove drain 2" title="Remove drain 2">\u2715</button></div>' +
+          (P.two ? '<div class="seat"><div class="seathead"><strong style="color:var(--drain2)">Drain 2</strong><button type="button" class="xbtn" id="deldrain" aria-label="Remove drain 2" title="Remove drain 2">\u2715</button></div>' +
             '<p class="hint" style="margin:0 0 8px">Each drain gets its own slope. The high line between them runs straight across, halfway between the drains.</p>' +
             numField("px2", "Drain 2 center", "", P.x2) + numField("py2", "Drain 2 center", "", P.y2) + "</div>" : "") +
           '<div class="group"><span class="label">Perimeter Flat Spot: <span class="sub">Cut-to-Fit on site as needed for field adjustments.</span></span>' +
@@ -2133,7 +2142,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (sc) sc.addEventListener("click", function () { seatPicking = false; renderPoint(); refreshLive(); });
     [["px", "D1"], ["py", "D2"], ["px2", "D3"], ["py2", "D4"]].forEach(function (f) {
       var lb = document.querySelector('label[for="in-' + f[0] + '"]');
-      if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge" aria-hidden="true">' + f[1] + "</span>");
+      if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge' + (f[0].slice(-1) === "2" ? " green" : "") + '" aria-hidden="true">' + f[1] + "</span>");
     });
     bindNum("px", function () { return pointPos().x; }, function (v) { P.centered = false; P.x = v; }, function (v) { return centerCheck(v, pointPos().y); });
     bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return centerCheck(pointPos().x, v); });
