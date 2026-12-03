@@ -1302,7 +1302,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var rowReqs = [];
     function rowBubble(p, q, label, color) { rowReqs.push({ p: p, q: q, label: label, color: color }); }
     function placeRowBubbles() {
-      var g = Math.max(24 * k, targetId ? 34 : 0), near = 25 * k, n = rowReqs.length;
+      var g = 24 * k, near = 25 * k, n = rowReqs.length;
       rowReqs.forEach(function (r) {
         var L = Math.hypot(r.q[0] - r.p[0], r.q[1] - r.p[1]) || 1, ux = (r.q[0] - r.p[0]) / L, uy = (r.q[1] - r.p[1]) / L;
         var atP = function (d) { return { end: r.p, at: [r.p[0] - ux * d, r.p[1] - uy * d] }; }, atQ = function (d) { return { end: r.q, at: [r.q[0] + ux * d, r.q[1] + uy * d] }; };
@@ -1563,9 +1563,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.push("</g>");
     // order form: a red L marks the drawing's origin for CAD (bottom-left corner of the drawing as shown)
     if (targetId) {
-      var sw = planRot() % 180 !== 0, rw2 = (sw ? state.d : state.w) * s, rh2 = (sw ? state.w : state.d) * s;
-      // set out from the corner so it sits clear of the pan outline and the flat border
-      var ox = VB_W / 2 - rw2 / 2 - 15, oy = VB_H / 2 + rh2 / 2 + 15, arm = 12;   // in the empty corner beyond both rows of dimensions
+      // right at the pan's bottom-left corner as shown (the drawing may be turned), just outside the outline
+      var cs = [[x0, y0], [xr, y0], [x0, yb], [xr, yb]].map(rotS);
+      var ox = Math.min.apply(null, cs.map(function (c) { return c[0]; })) - 4, oy = Math.max.apply(null, cs.map(function (c) { return c[1]; })) + 4, arm = 12;
       out.push('<path aria-label="Drawing origin" d="M' + ox + " " + (oy - arm) + "V" + oy + "H" + (ox + arm) + '" fill="none" stroke="var(--bad)" stroke-width="2.25" stroke-linecap="square"/>');
     }
     svg.innerHTML = out.join("");
