@@ -139,6 +139,9 @@ p { margin: 0; }
 .seat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 2px; background: var(--surface); }
 .seathead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; font-size: 14px; }
 .seathead .linkish { margin-left: auto; font-size: 13px; }
+.xbtn { margin-left: auto; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 14px; cursor: pointer; }
+.xbtn:hover { border-color: var(--bad); color: var(--bad); }
+.inputrow select { flex: 1; min-width: 0; }
 .addbtn { align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px dashed var(--accent); background: transparent; color: var(--accent); font: 600 14px var(--font-body); cursor: pointer; }
 .addbtn:disabled { opacity: 0.45; cursor: default; }
 .hint.pick { color: var(--accent); }
@@ -1932,18 +1935,19 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div><h2>Place your drain.</h2><p class="lede">Choose the grate and where the drain sits. Measurements go to the center of the drain.</p></div>' +
       '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it.' + (flatPer() && flatEditing ? " Drag a dashed flat spot line to change that side." : "") + ' On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
         '<div class="fields">' +
-          '<div class="field"><label for="model">Drain model</label><select id="model">' + RULES.point.models.map(function (m) {
+          '<div class="field"><label for="model">Drain model</label><div class="inputrow"><select id="model">' + RULES.point.models.map(function (m) {
             return '<option value="' + m.id + '"' + (m.id === drainModel().id ? " selected" : "") + ">" + m.name + "</option>";
-          }).join("") + "</select></div>" +
+          }).join("") + "</select>" +
+          (P.two ? "" : '<button type="button" class="step-btn" id="adddrain" aria-label="Add a second drain" title="Add a second drain">+</button>') + "</div></div>" +
           (drainModel().grates ? '<div class="group"><span class="label">Grate</span>' + seg("grate", RULES.point.grates, P.grate) + "</div>" : "") +
-          '<div class="group"><span class="label">Drains</span>' + seg("ndrains", [{ id: "1", name: "One drain" }, { id: "2", name: "Two drains" }], P.two ? "2" : "1") +
-            (P.two ? '<p class="hint">Each drain gets its own slope. The high line between them runs straight across, halfway between the drains.</p>' : "") + "</div>" +
           (P.two ? "" : '<div class="group"><span class="label">Drain location</span>' + seg("centered", [{ id: "yes", name: "Center" }, { id: "no", name: "Custom" }], P.centered ? "yes" : "no") + "</div>") +
           '<div id="offsets"' + (P.centered && !P.two ? " hidden" : "") + ">" +
             numField("px", P.two ? "Drain 1 center" : "Drain center", "", pos.x) +
             numField("py", P.two ? "Drain 1 center" : "Drain center", "", pos.y) +
-            (P.two ? numField("px2", "Drain 2 center", "", P.x2) + numField("py2", "Drain 2 center", "", P.y2) : "") +
           "</div>" +
+          (P.two ? '<div class="seat"><div class="seathead"><strong>Drain 2</strong><button type="button" class="xbtn" id="deldrain" aria-label="Remove drain 2" title="Remove drain 2">\u2715</button></div>' +
+            '<p class="hint" style="margin:0 0 8px">Each drain gets its own slope. The high line between them runs straight across, halfway between the drains.</p>' +
+            numField("px2", "Drain 2 center", "", P.x2) + numField("py2", "Drain 2 center", "", P.y2) + "</div>" : "") +
           '<div class="group"><span class="label">Perimeter Flat Spot: <span class="sub">Cut-to-Fit on site as needed for field adjustments.</span></span>' +
             (flatPer() ? (flatEditing
                 ? '<div class="flatsides">' + flatWidths().map(function (w, i) { return numField("pf" + i, "Flat spot", "", w); }).join("") + "</div>" +
@@ -2010,11 +2014,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // forget corner flat spots whose corner is gone (the shape changed)
     var okV = seatCorners().map(function (c) { return c.v; });
     P.seats = (P.seats || []).filter(function (q) { return okV.indexOf(q.v) >= 0; });
-    bindSeg("ndrains", function (v) {
-      P.two = v === "2";
-      if (P.two) placeTwoDrains();
-      renderPoint(); refreshLive();
-    });
+    var ad = document.getElementById("adddrain"), dd = document.getElementById("deldrain");
+    if (ad) ad.addEventListener("click", function () { P.two = true; placeTwoDrains(); renderPoint(); refreshLive(); });
+    if (dd) dd.addEventListener("click", function () { P.two = false; renderPoint(); refreshLive(); });
     if (P.two) {
       bindNum("px2", function () { return P.x2; }, function (v) { P.x2 = v; }, function (v) { return centerCheck(v, P.y2); });
       bindNum("py2", function () { return P.y2; }, function (v) { P.y2 = v; }, function (v) { return centerCheck(P.x2, v); });
