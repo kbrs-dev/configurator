@@ -1268,7 +1268,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       seatTags.push((lead ? '<line x1="' + cxS + '" y1="' + cyS + '" x2="' + tg.x + '" y2="' + tg.y + '" stroke="var(--ink-2)" stroke-width="0.75" stroke-dasharray="3 2"/>' +
         '<circle cx="' + cxS + '" cy="' + cyS + '" r="' + 2.2 * k + '" fill="var(--ink-2)"/>' : "") + dimBadge(tg.x, tg.y, q.label, q.type === "bench" && !lead ? "var(--bench)" : "var(--ink-2)"));
       var ra = -planRot() * Math.PI / 180, so = function (d) { return [-d * Math.sin(ra), d * Math.cos(ra)]; }, o2 = so(9 * k);
-      if (room) out.push(tag(cxS + o2[0], cyS + o2[1] + 3.5 * k, q.type === "bench" ? fmt(q.L) + " bench" : fmt(q.L) + " seat", 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--ink-2)" text-anchor="middle"', "var(--pan)"));
       if (mode === "drain" && q.type === "bench") {   // drag a bench along its wall
         var p0 = q.at(q.off, q.D / 2), p1 = q.at(q.off + q.L, q.D / 2);
         out.push('<g class="drag" tabindex="0" role="slider" aria-label="Move ' + q.label + ' along the wall" data-drag="bn' + q.ri + '" style="cursor:move"><path d="' + pathOf(q.pts, X, Y) + '" fill="transparent"/></g>');
