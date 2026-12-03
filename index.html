@@ -526,6 +526,19 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (eq(n[1], -1) && eq(e.a[1], Math.max.apply(null, ys))) return "bottom";
     return "";
   }
+  // Which wall's red-orange measurement row each seat and bench goes on: { wallIndex: [{q, a, b}] } (a..b = its stretch along the wall).
+  // A bench uses its own wall; a corner seat uses whichever of its two walls already has a row, else the top, bottom, left, then right.
+  function seatRows() {
+    var S = seatList(), E = panEdges(), n = E.length, rows = {}, rank = { top: 0, bottom: 1, left: 2, right: 3, "": 4 };
+    S.forEach(function (q) { if (q.type === "bench") (rows[q.e] = rows[q.e] || []).push({ q: q, a: q.off, b: q.off + q.L }); });
+    S.forEach(function (q) {
+      if (q.type !== "corner") return;
+      var jp = (q.v - 1 + n) % n, c = [{ j: q.v, a: 0, b: q.L }, { j: jp, a: E[jp].len - q.L, b: E[jp].len }];
+      c.sort(function (x, y) { return (rows[y.j] ? 1 : 0) - (rows[x.j] ? 1 : 0) || rank[edgeSide(x.j)] - rank[edgeSide(y.j)]; });
+      (rows[c[0].j] = rows[c[0].j] || []).push({ q: q, a: c[0].a, b: c[0].b });
+    });
+    return rows;
+  }
   // Sides long enough for the shortest bench
   function benchSides() {
     var minL = Math.min.apply(null, RULES.seats.bench.map(function (b) { return b.len; }));
@@ -1123,20 +1136,16 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function planMargins() {
     var M = planMargin(), ex = twoDrainExtra();
     if (state.shape !== "rect" || !showDims(planMode) || state.drain !== "point") return { t: M, l: M, r: M + ex, b: M + ex };
-    var on = {}, br = false, tw = ex;
-    seatList().forEach(function (q) {
-      if (q.type === "bench") on[edgeSide(q.e)] = true;
-      else if (q.v === 2) br = true;   // a corner seat in the bottom right corner: its bubble sits off that corner
-      else if (q.v === 1) on.rightTag = true;   // top right: its bubble sits out to the right
-    });
+    var on = {}, tw = ex, R = seatRows();
+    Object.keys(R).forEach(function (j) { on[edgeSide(+j)] = true; });
     var tl = function (side) { return 58 * k + 8 + (on[side] ? 18 * k : 0); };
-    var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0, br ? 36 * k : 0, side === "right" && on.rightTag ? 16 * k + tw + (on.right ? 18 * k : 0) + 38 * k : 0) + 8; };
+    var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0) + 8; };
     return { t: tl("top"), l: tl("left"), r: rb("right"), b: rb("bottom") };
   }
   function planMargin() {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
     return  (state.shape === "rect" || state.shape === "neo" ? 10 : 0) * k + (state.shape === "custom" ? 18 + Math.max(1, customLanes) * 20 + 14 + (showDims(planMode) ? 26 : 0) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8 +
-      (state.shape !== "rect" && showDims(planMode) && state.drain === "point" && seatList().some(function (q) { return q.type === "bench"; }) ? 20 * k : 0);   // room for the bench measurement row
+      (state.shape !== "rect" && showDims(planMode) && state.drain === "point" && seatList().length ? 20 * k : 0);   // room for the bench measurement row
   }
   function measureK(svg) {
     var cw = svg.clientWidth || VB_W;
@@ -1199,9 +1208,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
     var bRight = state.shape === "neo" && state.neo.corner === "fl", bx0 = bRight ? xr + (showDims(mode) ? (twoDrains() ? 96 : 46) : 14) * k : x0 - ovr;
     if (!isC) out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
-    // benches get red-orange position measurements on a row of their own outside their wall
-    var benchRows = {}, BEN = mode !== "size" && showDims(mode) && state.drain === "point" ? seatList().filter(function (q) { return q.type === "bench"; }) : [];
-    BEN.forEach(function (q) { benchRows[edgeSide(q.e) || "e" + q.e] = true; });
+    // seats and benches get red-orange position measurements on a row of their own outside a wall
+    var benchRows = {}, SROWS = mode !== "size" && showDims(mode) && state.drain === "point" ? seatRows() : {};
+    Object.keys(SROWS).forEach(function (j) { benchRows[edgeSide(+j) || "e" + j] = true; });
     var benchPush = 18 * k;   // how much further out things beyond a bench row move
     // circled letters name each measurement: A = length, B = width (matching the fields)
     if (state.shape === "rect" || state.shape === "neo") {
@@ -1226,8 +1235,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var seatTags = [], placedTags = [], panE = SEATS.length ? panEdges() : [];
     var bbX = PP.map(function (p) { return p[0]; }), bbY = PP.map(function (p) { return p[1]; });
     var minX = Math.min.apply(null, bbX), maxX = Math.max.apply(null, bbX), minY = Math.min.apply(null, bbY), maxY = Math.max.apply(null, bbY);
-    function benchOut(q) {   // how far out (plan inches) a bench's measurement row sits from its wall
-      var sd = edgeSide(q.e), twb = twoDrains() ? 32 * k : 0;
+    function rowOut(j) {   // how far out (plan inches) a seat measurement row sits from wall j
+      var sd = edgeSide(j), twb = twoDrains() ? 32 * k : 0;
       return (sd === "top" || sd === "left" ? ovr + 16 * k : sd === "right" || sd === "bottom" ? dr + twb + 28 * k : 26 * k) / s;
     }
     function seatTagSpot(j, mid) {   // where the bubble goes for a seat touching wall j at plan point mid; lower rank = clearer side
@@ -1249,11 +1258,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           return c;
         });
       var tg = cands.sort(function (a1, b1) { return a1.r - b1.r; })[0], cA = tg.ax ? (y0 + yb) / 2 : (x0 + xr) / 2, lead = true;
-      if (q.type === "bench" && showDims(mode)) {   // a bench's bubble starts its measurement row, like the D1\u2026D4 bubbles
-        var sd2 = edgeSide(q.e), dO = benchOut(q), e0 = q.at(0, 0), e1 = q.at(q.len, 0), atEnd = e1[0] + e1[1] < e0[0] + e0[1] - 1e-6;
-        var tp = atEnd ? q.at(q.len + (sd2 === "bottom" ? 28 : 22) * k / s, -dO) : q.at(-(sd2 === "left" ? 28 : 22) * k / s, -dO);
-        tg = { r: 9, x: X(tp[0]), y: Y(tp[1]), ax: 0 }; lead = false;
-      } else if (q.type === "corner" && tg.r >= 2 && !(state.shape === "rect" && q.v === 1)) {   // no clear wall: the bubble sits straight off the corner
+      if (showDims(mode)) { /* with measurements shown, the bubble starts its red-orange row (drawn below) */ }
+      else if (q.type === "corner" && tg.r >= 2 && !(state.shape === "rect" && q.v === 1)) {   // no clear wall: the bubble sits straight off the corner
         var cv = q.pt(0, 0), cu = q.pt(1, 1), bl = Math.hypot(cu[0] - cv[0], cu[1] - cv[1]) || 1, ox = (cv[0] - cu[0]) / bl, oy = (cv[1] - cu[1]) / bl;
         tg = { r: 9, x: X(cv[0]) + ox * 28 * k, y: Y(cv[1]) + oy * 28 * k, ax: 0 };
       }
@@ -1264,25 +1270,46 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         placedTags.forEach(function (o) { if (Math.hypot((tg.ax ? tg.x : at) - o[0], (tg.ax ? at : tg.y) - o[1]) < 26 * k) at += 26 * k; });
         if (tg.ax) tg.y = at; else tg.x = at;
       };
+      if (!showDims(mode)) {
       bump(); placedTags.push([tg.x, tg.y]);
       seatTags.push((lead ? '<line x1="' + cxS + '" y1="' + cyS + '" x2="' + tg.x + '" y2="' + tg.y + '" stroke="var(--ink-2)" stroke-width="0.75" stroke-dasharray="3 2"/>' +
-        '<circle cx="' + cxS + '" cy="' + cyS + '" r="' + 2.2 * k + '" fill="var(--ink-2)"/>' : "") + dimBadge(tg.x, tg.y, q.label, q.type === "bench" && !lead ? "var(--bench)" : "var(--ink-2)"));
+        '<circle cx="' + cxS + '" cy="' + cyS + '" r="' + 2.2 * k + '" fill="var(--ink-2)"/>' : "") + dimBadge(tg.x, tg.y, q.label, "var(--ink-2)"));
+      }
       var ra = -planRot() * Math.PI / 180, so = function (d) { return [-d * Math.sin(ra), d * Math.cos(ra)]; }, o2 = so(9 * k);
       if (mode === "drain" && q.type === "bench") {   // drag a bench along its wall
         var p0 = q.at(q.off, q.D / 2), p1 = q.at(q.off + q.L, q.D / 2);
         out.push('<g class="drag" tabindex="0" role="slider" aria-label="Move ' + q.label + ' along the wall" data-drag="bn' + q.ri + '" style="cursor:move"><path d="' + pathOf(q.pts, X, Y) + '" fill="transparent"/></g>');
       }
-      if (showDims(mode) && q.type === "bench") {   // red-orange: corner to bench, bench length, bench to the far corner, on a row outside the wall
-        var sd = edgeSide(q.e), twb = twoDrains() ? 32 * k : 0;
-        var dOut = benchOut(q);
-        var vert = Math.abs(panE[q.e].d[1]) > Math.abs(panE[q.e].d[0]);
-        [[0, q.off], [q.off, q.off + q.L], [q.off + q.L, q.len]].forEach(function (sg) {
-          if (sg[1] - sg[0] < 0.01) return;
-          var r0 = q.at(sg[0], -dOut), r1 = q.at(sg[1], -dOut);
-          out.push(accDim(X(r0[0]), Y(r0[1]), X(r1[0]), Y(r1[1]), fmt(sg[1] - sg[0]), vert, false, "bench"));
-        });
-        [q.off, q.off + q.L].forEach(function (a1) { var w0 = q.at(a1, 0), w1 = q.at(a1, -dOut); out.push(guide(X(w0[0]), Y(w0[1]), X(w1[0]), Y(w1[1]), "var(--bench)")); });
+    });
+    // red-orange rows: corner to seat, seat, seat to the next one or the far corner, as one chained line outside the wall.
+    // The row's first seat's S bubble starts it (like D1\u2026D4); a second seat's bubble ends it.
+    // bubbles already spoken for: the D1\u2026D4 bubbles (drawn further down) and each seat bubble as it's placed
+    var taken = [];
+    if (showDims(mode)) drainList().forEach(function (p, di) { taken.push([x0 - Math.max(28 * k, targetId ? 36 : 0), yb + dr + di * 32 * k], [xr + dr + di * 32 * k, y0 - 22 * k]); });
+    Object.keys(SROWS).forEach(function (jk) {
+      var j = +jk, E = panE[j], items = SROWS[jk], dOut = rowOut(j), sd = edgeSide(j), vert = Math.abs(E.d[1]) > Math.abs(E.d[0]);
+      var at = function (along, outn) { return [E.a[0] + E.d[0] * along + E.n[0] * outn, E.a[1] + E.d[1] * along + E.n[1] * outn]; };
+      var osg = vert ? (-E.n[0] >= 0 ? 1 : -1) : (-E.n[1] >= 0 ? 1 : -1);   // short measurements put their number on the outside
+      var cuts = [0, E.len];
+      items.forEach(function (it) { cuts.push(clamp(it.a, 0, E.len), clamp(it.b, 0, E.len)); });
+      cuts.sort(function (a1, b1) { return a1 - b1; });
+      cuts = cuts.filter(function (c, i) { return i === 0 || c - cuts[i - 1] > 0.01; });
+      for (var ci = 1; ci < cuts.length; ci++) {
+        var r0 = at(cuts[ci - 1], -dOut), r1 = at(cuts[ci], -dOut);
+        out.push(accDim(X(r0[0]), Y(r0[1]), X(r1[0]), Y(r1[1]), fmt(cuts[ci] - cuts[ci - 1]), vert, false, "bench", osg));
       }
+      cuts.slice(1, -1).forEach(function (a1) { var w0 = at(a1, 0), w1 = at(a1, -dOut); out.push(guide(X(w0[0]), Y(w0[1]), X(w1[0]), Y(w1[1]), "var(--bench)")); });
+      var e0 = E.a, e1 = E.b, atEnd = e1[0] + e1[1] < e0[0] + e0[1] - 1e-6, startAt = atEnd ? E.len : 0;
+      items.sort(function (x, y) { return Math.abs((x.a + x.b) / 2 - startAt) - Math.abs((y.a + y.b) / 2 - startAt); });
+      items.forEach(function (it, ii) {
+        var gapS = (sd === "bottom" || sd === "left" ? Math.max(28 * k, targetId ? 36 : 0) : 22 * k) / s, gapE = 22 * k / s, along;
+        if (ii === 1) along = atEnd ? -gapE : E.len + gapE;
+        else { var extra = (ii === 0 ? 0 : ii - 1) * 26 * k / s; along = atEnd ? E.len + gapS + extra : -gapS - extra; }
+        var tp = at(along, -dOut), dir = along < E.len / 2 ? -1 : 1, guard = 0;
+        while (guard++ < 6 && taken.some(function (t) { return Math.hypot(X(tp[0]) - t[0], Y(tp[1]) - t[1]) < 26 * k; })) { along += dir * 26 * k / s; tp = at(along, -dOut); }   // step further along the row until it's clear
+        taken.push([X(tp[0]), Y(tp[1])]);
+        seatTags.push(dimBadge(X(tp[0]), Y(tp[1]), it.q.label, "var(--bench)"));
+      });
     });
     if (FLv && (Math.max.apply(null, fws) > 0 || SEATS.length)) out.push('<path d="' + pathOf(FLv, X, Y) + '" ' + fa + "/>");
     // ridge: with two drains, the high line halfway between them
@@ -1504,6 +1531,17 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     svg.innerHTML = out.join("");
     uprightText(svg);
+    // move the drawing down into spare room below it, so its top labels clear the Rotate view button
+    if (!targetId) {
+      var gRot = svg.querySelector("[data-rot]"), sr = svg.getBoundingClientRect();
+      if (gRot && sr.height > 0) {
+        if (!keepView || view.sh === undefined) {
+          var gr = gRot.getBoundingClientRect(), sc = VB_H / sr.height, topGap = (gr.top - sr.top) * sc, botGap = (sr.bottom - gr.bottom) * sc;
+          view.sh = Math.max(0, Math.min(48 * sc - topGap, botGap - 6 * sc));   // only as far as the room below allows
+        }
+        gRot.setAttribute("transform", "translate(0 " + view.sh + ") " + gRot.getAttribute("transform"));
+      }
+    }
     if (saved) { view = saved.view; k = saved.k; planMode = saved.planMode; VB_H = saved.vbh; return; }
     svg.querySelectorAll(".drag").forEach(bindDrag);
   }
@@ -1736,11 +1774,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return a + '<g transform="translate(' + xa + " " + my + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + attrs + ">" + text + "</text></g>";
   }
   // Accent dimension outside the pan. The label sits on the line when it fits, otherwise one row further out.
-  function accDim(xa, ya, xb, yb2, text, vertical, warn, tone) {   // tone: true = drain 2 green, "bench" = red-orange
+  function accDim(xa, ya, xb, yb2, text, vertical, warn, tone, outSign) {   // tone: true = drain 2 green, "bench" = red-orange; outSign -1 puts a short one's number on the other side
     var len = vertical ? Math.abs(yb2 - ya) : Math.abs(xb - xa);
     if (len < 0.5) return "";
     var col = warn ? "var(--bad)" : tone === "bench" ? "var(--bench)" : tone ? "var(--drain2)" : "var(--accent)", mk = warn ? "url(#rtick)" : tone === "bench" ? "url(#btick)" : tone ? "url(#gtick)" : "url(#atick)";
-    var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= need, out = 6 * k + 12 * k;
+    var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= need, out = (6 * k + 12 * k) * (outSign || 1);
     var line = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="' + col + '" stroke-width="1" marker-start="' + mk + '" marker-end="' + mk + '"/>';
     var attrs = 'font-family="var(--font-mono)" font-size="' + fs + '" fill="' + col + '" text-anchor="middle"';
     var bw = need, bh = 16 * k;
@@ -2142,7 +2180,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           '<div class="group"><span class="label">Seats &amp; Benches: <span class="sub">The floor under each one stays flat.</span></span>' +
             seatList().map(function (q) {
               var list = q.type === "corner" ? RULES.seats.corner : RULES.seats.bench.filter(function (m) { return m.len <= q.len + 1e-9 || m.id === q.M.id; });   // only benches that fit this side
-              return '<div class="seat"><div class="seathead"><span class="dimbadge ' + (q.type === "bench" ? "bench" : "grey") + '" aria-hidden="true">' + q.label + '</span><strong>' + (q.type === "corner" ? "Corner seat" : "Bench") + "</strong>" +
+              return '<div class="seat"><div class="seathead"><span class="dimbadge bench" aria-hidden="true">' + q.label + '</span><strong>' + (q.type === "corner" ? "Corner seat" : "Bench") + "</strong>" +
                 '<button type="button" class="xbtn" data-seatdel="' + q.ri + '" aria-label="Remove ' + q.label + '" title="Remove">\u2715</button></div>' +
                 '<div class="field"><label for="ss' + q.ri + '">Size</label><select id="ss' + q.ri + '" data-seatsize="' + q.ri + '">' + list.map(function (m) {
                   return '<option value="' + m.id + '"' + (m.id === q.M.id ? " selected" : "") + ">" + m.name + "</option>";
