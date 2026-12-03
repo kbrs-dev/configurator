@@ -13,7 +13,8 @@
   --ink-2: #57626a;
   --line: #d5d9d6;
   --accent: #008fbc;          /* KBRS blue */
-  --drain2: #1e7b34;          /* forest green: drain 2 and its D3 / D4 measurements */
+  --drain2: #1e7b34;
+  --bench: #d9531e;           /* red-orange: bench position measurements */          /* forest green: drain 2 and its D3 / D4 measurements */
   --accent-soft: #e0f2f8;
   --pan: #dfe3e0;
   --pan-edge: #47525a;
@@ -29,13 +30,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-    --accent: #2fb2dc; --drain2: #5cbf73; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
+    --accent: #2fb2dc; --drain2: #5cbf73; --bench: #ff8a57; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
     --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #14191c; --surface: #1c2327; --ink: #e8ecea; --ink-2: #9aa6ad; --line: #33403f;
-  --accent: #2fb2dc; --drain2: #5cbf73; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
+  --accent: #2fb2dc; --drain2: #5cbf73; --bench: #ff8a57; --accent-soft: #0d3340; --pan: #2a3438; --pan-edge: #aab6bc; --drain: #d6dee2; --recess: #4a5659;
   --warn: #e8b05a; --warn-soft: #3a2e1a; --bad: #f08a7e; color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -137,6 +138,7 @@ p { margin: 0; }
 .dimbadge.grey { background: var(--ink-2); }
 .dimbadge.green { background: var(--drain2); }
 .dimbadge.ink { background: var(--ink); }
+.dimbadge.bench { background: var(--bench); }
 .flatval.wrap { font-size: 14px; flex-wrap: wrap; row-gap: 6px; margin-bottom: 4px; }
 .group > .linkish { display: inline-block; align-self: flex-start; margin-top: 10px; font-size: 13px; min-height: 24px; }
 .seat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 2px; background: var(--surface); }
@@ -515,6 +517,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       return { a: a, b: b, d: d, n: [-d[1] * sg, d[0] * sg], len: L };
     });
   }
+  // Which side of the drawing a wall sits on: "top", "left", "right", "bottom" (on the pan's outer box) or "" (an angled or inside wall)
+  function edgeSide(j) {
+    var P = poly(), e = panEdges()[j], n = e.n, xs = P.map(function (p) { return p[0]; }), ys = P.map(function (p) { return p[1]; }), eq = function (a, b) { return Math.abs(a - b) < 1e-6; };
+    if (eq(n[1], 1) && eq(e.a[1], Math.min.apply(null, ys))) return "top";
+    if (eq(n[0], 1) && eq(e.a[0], Math.min.apply(null, xs))) return "left";
+    if (eq(n[0], -1) && eq(e.a[0], Math.max.apply(null, xs))) return "right";
+    if (eq(n[1], -1) && eq(e.a[1], Math.max.apply(null, ys))) return "bottom";
+    return "";
+  }
   // Sides long enough for the shortest bench
   function benchSides() {
     var minL = Math.min.apply(null, RULES.seats.bench.map(function (b) { return b.len; }));
@@ -600,6 +611,16 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return Math.abs(dx) >= Math.abs(dy) ? [dx >= 0 ? 1 : -1, 0] : [0, dy >= 0 ? 1 : -1];
   }
   // Each drain's share of the pan: with two drains the ridge sits halfway between them
+  // Does the straight line from the drain to a flat spot line point pass over a seat or bench?
+  function seatBlocks(d, c) {
+    var S = seatList();
+    if (!S.length) return false;
+    for (var t = 0.03; t < 0.995; t += 0.02) {
+      var x = d.x + (c[0] - d.x) * t, y = d.y + (c[1] - d.y) * t;
+      for (var i = 0; i < S.length; i++) if (inPoly(S[i].pts, x, y) && edgeDist(S[i].pts, x, y) > 0.05) return true;
+    }
+    return false;
+  }
   function slopeRegions(FL) {
     var D = drainList();
     if (D.length < 2) return [{ d: D[0], pts: FL }];
@@ -1091,15 +1112,31 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function fitView(pad) {
     // extra room only on the right and bottom (in drawing terms) for the second drain's measurements
-    var M = planMargin(), ex = twoDrainExtra();
+    var m = planMargins();
     var sideways = planRot() % 180 !== 0, aw = sideways ? VB_H : VB_W, ah = sideways ? VB_W : VB_H;
-    var s = pad * Math.min((aw - 2 * M - ex) / state.w, (ah - 2 * M - ex) / state.d);
-    return { s: s, x0: (VB_W - state.w * s - ex) / 2, y0: (VB_H - state.d * s - ex) / 2 };
+    var s = pad * Math.min((aw - m.l - m.r) / state.w, (ah - m.t - m.b) / state.d);
+    // the pan plus its margins is centered; the drawing then turns about the center
+    return { s: s, x0: VB_W / 2 - (state.w * s + m.r - m.l) / 2, y0: VB_H / 2 - (state.d * s + m.b - m.t) / 2 };
   }
   function twoDrainExtra() { return twoDrains() && showDims(planMode) ? 32 * k : 0; }
+  // Room around the pan on each side (in drawing terms, before turning). Plain pans with measurements get just what each side holds.
+  function planMargins() {
+    var M = planMargin(), ex = twoDrainExtra();
+    if (state.shape !== "rect" || !showDims(planMode) || state.drain !== "point") return { t: M, l: M, r: M + ex, b: M + ex };
+    var on = {}, br = false, tw = ex;
+    seatList().forEach(function (q) {
+      if (q.type === "bench") on[edgeSide(q.e)] = true;
+      else if (q.v === 2) br = true;   // a corner seat in the bottom right corner: its bubble sits off that corner
+      else if (q.v === 1) on.rightTag = true;   // top right: its bubble sits out to the right
+    });
+    var tl = function (side) { return 58 * k + 8 + (on[side] ? 18 * k : 0); };
+    var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0, br ? 36 * k : 0, side === "right" && on.rightTag ? 16 * k + tw + (on.right ? 18 * k : 0) + 38 * k : 0) + 8; };
+    return { t: tl("top"), l: tl("left"), r: rb("right"), b: rb("bottom") };
+  }
   function planMargin() {
     // drain and review drawings need extra room on the right and bottom for the drain measurements
-    return  (state.shape === "rect" || state.shape === "neo" ? 10 : 0) * k + (state.shape === "custom" ? 18 + Math.max(1, customLanes) * 20 + 14 + (showDims(planMode) ? 26 : 0) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8;
+    return  (state.shape === "rect" || state.shape === "neo" ? 10 : 0) * k + (state.shape === "custom" ? 18 + Math.max(1, customLanes) * 20 + 14 + (showDims(planMode) ? 26 : 0) : showDims(planMode) && state.shape === "neo" ? 74 : showDims(planMode) || planRot() ? 62 : 46) * k + 8 +
+      (state.shape !== "rect" && showDims(planMode) && state.drain === "point" && seatList().some(function (q) { return q.type === "bench"; }) ? 20 * k : 0);   // room for the bench measurement row
   }
   function measureK(svg) {
     var cw = svg.clientWidth || VB_W;
@@ -1110,7 +1147,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (svg.id !== "formplan") {
       var sw = planRot() % 180 !== 0, aw = sw ? state.d : state.w, ad = sw ? state.w : state.d;
       // just tall enough for the shape at full width, its labels, and the Rotate button at the top
-      var M = planMargin() + twoDrainExtra() / 2, want = Math.round((VB_W - 2 * M) * ad / Math.max(aw, 1) + 2 * M + 24 * k);
+      var mg = planMargins(), mw = sw ? mg.t + mg.b : mg.l + mg.r, mh = sw ? mg.l + mg.r : mg.t + mg.b;
+      var want = Math.round((VB_W - mw) * ad / Math.max(aw, 1) + mh + 24 * k);
       var cap = Math.max(base, Math.round(VB_W * (window.innerHeight || 800) * 0.6 / cw));
       VB_H = clamp(want, 240, Math.min(cap, cw < 500 ? 560 : 480));
     } else VB_H = base;
@@ -1149,7 +1187,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<marker id="wtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--warn)" stroke-width="1.5"/></marker>' +
       '<marker id="rtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--bad)" stroke-width="1.5"/></marker>' +
       '<marker id="atick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--accent)" stroke-width="1.5"/></marker>' +
-      '<marker id="gtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--drain2)" stroke-width="1.5"/></marker></defs>');
+      '<marker id="gtick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--drain2)" stroke-width="1.5"/></marker>' +
+      '<marker id="btick" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M5 0V10" stroke="var(--bench)" stroke-width="1.5"/></marker></defs>');
     out.push('<g data-rot transform="rotate(' + planRot() + " " + VB_W / 2 + " " + VB_H / 2 + ')">');
 
     // rows outside the pan: custom side labels sit closest, then drain measurements, then the overall size
@@ -1160,10 +1199,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
     var bRight = state.shape === "neo" && state.neo.corner === "fl", bx0 = bRight ? xr + (showDims(mode) ? (twoDrains() ? 96 : 46) : 14) * k : x0 - ovr;
     if (!isC) out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
+    // benches get red-orange position measurements on a row of their own outside their wall
+    var benchRows = {}, BEN = mode !== "size" && showDims(mode) && state.drain === "point" ? seatList().filter(function (q) { return q.type === "bench"; }) : [];
+    BEN.forEach(function (q) { benchRows[edgeSide(q.e) || "e" + q.e] = true; });
+    var benchPush = 18 * k;   // how much further out things beyond a bench row move
     // circled letters name each measurement: A = length, B = width (matching the fields)
     if (state.shape === "rect" || state.shape === "neo") {
-      out.push(dimBadge(cx, y0 - ovr - 26 * k, "A", "var(--ink)"));   // size letters match the black dimension lines
-      out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k, cy, "B", "var(--ink)"));
+      out.push(dimBadge(cx, y0 - ovr - 26 * k - (benchRows.top ? benchPush : 0), "A", "var(--ink)"));   // size letters match the black dimension lines
+      out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k - (benchRows.left ? benchPush : 0), cy, "B", "var(--ink)"));
     }
 
 
@@ -1178,27 +1221,68 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // at least 6px per inch of flat spot, so 1/2" always looks half as deep as 1" even on large pans
     var fws = state.drain === "point" ? flatWidths() : [0], visW = fws.map(function (w) { return Math.max(w, w * 6 * k / s); });
     var IN = state.drain === "point" ? inset(PP, visW) : null, FLv = state.drain === "point" ? flatLine(visW) : null, SEATS = mode !== "size" ? seatList() : [];
-    // seats and benches: a light grey footprint with its S1, S2\u2026 bubble (and the size when there's room)
+    // seats and benches: a light grey footprint with the size when there's room; the S1, S2\u2026 bubble sits outside the pan
+    // with a dot and dashed leader to the seat (drawn last, on top of everything)
+    var seatTags = [], placedTags = [], panE = SEATS.length ? panEdges() : [];
+    var bbX = PP.map(function (p) { return p[0]; }), bbY = PP.map(function (p) { return p[1]; });
+    var minX = Math.min.apply(null, bbX), maxX = Math.max.apply(null, bbX), minY = Math.min.apply(null, bbY), maxY = Math.max.apply(null, bbY);
+    function benchOut(q) {   // how far out (plan inches) a bench's measurement row sits from its wall
+      var sd = edgeSide(q.e), twb = twoDrains() ? 32 * k : 0;
+      return (sd === "top" || sd === "left" ? ovr + 16 * k : sd === "right" || sd === "bottom" ? dr + twb + 28 * k : 26 * k) / s;
+    }
+    function seatTagSpot(j, mid) {   // where the bubble goes for a seat touching wall j at plan point mid; lower rank = clearer side
+      var e = panE[j], n = e.n, tw = (twoDrains() && showDims(mode) ? 32 * k : 0), sx = X(mid[0]), sy = Y(mid[1]), sd = edgeSide(j), bp = benchRows[sd || "e" + j] ? benchPush : 0;
+      tw += bp;
+      if (Math.abs(n[1] - 1) < 1e-6 && Math.abs(e.a[1] - minY) < 1e-6) return { r: 0, x: sx, y: y0 - ovr - 26 * k - bp, ax: 0 };   // top: the row of the A bubble
+      if (Math.abs(n[0] - 1) < 1e-6 && Math.abs(e.a[0] - minX) < 1e-6) return { r: 1, x: x0 - ovr - 26 * k - bp, y: sy, ax: 1 };   // left: the column of the B bubble
+      if (Math.abs(n[0] + 1) < 1e-6 && Math.abs(e.a[0] - maxX) < 1e-6) return { r: 2, x: xr + dr + tw + 26 * k, y: sy, ax: 1 };   // right: past the drain measurements
+      if (Math.abs(n[1] + 1) < 1e-6 && Math.abs(e.a[1] - maxY) < 1e-6) return { r: 3, x: sx, y: yb + dr + tw + 26 * k, ax: 0 };   // bottom: past the drain measurements
+      return { r: 4, x: sx - n[0] * (40 * k + bp), y: sy - n[1] * (40 * k + bp), ax: Math.abs(n[0]) > Math.abs(n[1]) ? 1 : 0 };   // an angled wall: straight out from it
+    }
     SEATS.forEach(function (q) {
       out.push('<path d="' + pathOf(q.pts, X, Y) + '" fill="var(--ink-2)" fill-opacity="0.1" stroke="var(--ink-2)" stroke-opacity="0.35" stroke-width="0.75"/>');
       var cxS = X(q.mid[0]), cyS = Y(q.mid[1]), room = q.type === "bench" ? Math.min(q.L, q.D) * s >= 34 * k : q.L * s >= 70 * k;
-      // too small on screen for the bubble to sit inside without hiding it: put the bubble just outside, past the diagonal or the bench front
-      var tiny = q.type === "bench" ? Math.min(q.L, q.D) * s < 22 * k : q.L * s < 48 * k;
-      if (tiny) {
-        var outP = q.type === "bench" ? q.at(q.off + q.L / 2, q.D + 12 * k / s) : q.pt(q.L / 2 + 12 * k / (s * Math.SQRT2), q.L / 2 + 12 * k / (s * Math.SQRT2));
-        cxS = X(outP[0]); cyS = Y(outP[1]);
+      // the bubble: beside the wall the seat touches (a corner seat picks the clearer of its two walls), nudged off the A / B bubbles and other seats
+      var nP = PP.length, cands = q.type === "bench" ? [seatTagSpot(q.e, q.at(q.off + q.L / 2, 0))]
+        : [seatTagSpot(q.v, q.pt(q.L / 2, 0)), seatTagSpot((q.v - 1 + nP) % nP, q.pt(0, q.L / 2))].map(function (c) {
+          if (state.shape === "rect" && q.v === 1 && c.r === 0) c.r = 2.5;   // top right corner: the Rotate button covers the top row there, so use the right side
+          return c;
+        });
+      var tg = cands.sort(function (a1, b1) { return a1.r - b1.r; })[0], cA = tg.ax ? (y0 + yb) / 2 : (x0 + xr) / 2, lead = true;
+      if (q.type === "bench" && showDims(mode)) {   // a bench's bubble starts its measurement row, like the D1\u2026D4 bubbles
+        var sd2 = edgeSide(q.e), dO = benchOut(q), e0 = q.at(0, 0), e1 = q.at(q.len, 0), atEnd = e1[0] + e1[1] < e0[0] + e0[1] - 1e-6;
+        var tp = atEnd ? q.at(q.len + (sd2 === "bottom" ? 28 : 22) * k / s, -dO) : q.at(-(sd2 === "left" ? 28 : 22) * k / s, -dO);
+        tg = { r: 9, x: X(tp[0]), y: Y(tp[1]), ax: 0 }; lead = false;
+      } else if (q.type === "corner" && tg.r >= 2 && !(state.shape === "rect" && q.v === 1)) {   // no clear wall: the bubble sits straight off the corner
+        var cv = q.pt(0, 0), cu = q.pt(1, 1), bl = Math.hypot(cu[0] - cv[0], cu[1] - cv[1]) || 1, ox = (cv[0] - cu[0]) / bl, oy = (cv[1] - cu[1]) / bl;
+        tg = { r: 9, x: X(cv[0]) + ox * 28 * k, y: Y(cv[1]) + oy * 28 * k, ax: 0 };
       }
-      var ra = -planRot() * Math.PI / 180, so = function (d) { return [-d * Math.sin(ra), d * Math.cos(ra)]; }, o1 = so(room ? -6 * k : 0), o2 = so(9 * k);
-      out.push(dimBadge(cxS + o1[0], cyS + o1[1], q.label, "var(--ink-2)"));
+      var bump = function () {
+        var at = tg.ax ? tg.y : tg.x;
+        if (tg.r > 8) return;
+        if (tg.r < 2 && Math.abs(at - cA) < 30 * k) at = cA + (at >= cA ? 30 : -30) * k;   // clear of the A or B bubble on that row
+        placedTags.forEach(function (o) { if (Math.hypot((tg.ax ? tg.x : at) - o[0], (tg.ax ? at : tg.y) - o[1]) < 26 * k) at += 26 * k; });
+        if (tg.ax) tg.y = at; else tg.x = at;
+      };
+      bump(); placedTags.push([tg.x, tg.y]);
+      seatTags.push((lead ? '<line x1="' + cxS + '" y1="' + cyS + '" x2="' + tg.x + '" y2="' + tg.y + '" stroke="var(--ink-2)" stroke-width="0.75" stroke-dasharray="3 2"/>' +
+        '<circle cx="' + cxS + '" cy="' + cyS + '" r="' + 2.2 * k + '" fill="var(--ink-2)"/>' : "") + dimBadge(tg.x, tg.y, q.label, q.type === "bench" && !lead ? "var(--bench)" : "var(--ink-2)"));
+      var ra = -planRot() * Math.PI / 180, so = function (d) { return [-d * Math.sin(ra), d * Math.cos(ra)]; }, o2 = so(9 * k);
       if (room) out.push(tag(cxS + o2[0], cyS + o2[1] + 3.5 * k, q.type === "bench" ? fmt(q.L) + " bench" : fmt(q.L) + " seat", 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--ink-2)" text-anchor="middle"', "var(--pan)"));
       if (mode === "drain" && q.type === "bench") {   // drag a bench along its wall
         var p0 = q.at(q.off, q.D / 2), p1 = q.at(q.off + q.L, q.D / 2);
         out.push('<g class="drag" tabindex="0" role="slider" aria-label="Move ' + q.label + ' along the wall" data-drag="bn' + q.ri + '" style="cursor:move"><path d="' + pathOf(q.pts, X, Y) + '" fill="transparent"/></g>');
       }
-      if (showDims(mode) && q.type === "bench" && q.off > 0.01) {   // distance from the corner at the start of its wall
-        var g0 = q.at(0, q.D / 2), g1 = q.at(q.off, q.D / 2);
-        out.push('<line x1="' + X(g0[0]) + '" y1="' + Y(g0[1]) + '" x2="' + X(g1[0]) + '" y2="' + Y(g1[1]) + '" stroke="var(--ink-2)" stroke-width="0.75" marker-start="url(#tick)" marker-end="url(#tick)"/>');
-        out.push(tag((X(g0[0]) + X(g1[0])) / 2, (Y(g0[1]) + Y(g1[1])) / 2 - 3 * k, fmt(q.off), 'font-family="var(--font-mono)" font-size="' + 9.5 * k + '" fill="var(--ink-2)" text-anchor="middle"', "var(--pan)"));
+      if (showDims(mode) && q.type === "bench") {   // red-orange: corner to bench, bench length, bench to the far corner, on a row outside the wall
+        var sd = edgeSide(q.e), twb = twoDrains() ? 32 * k : 0;
+        var dOut = benchOut(q);
+        var vert = Math.abs(panE[q.e].d[1]) > Math.abs(panE[q.e].d[0]);
+        [[0, q.off], [q.off, q.off + q.L], [q.off + q.L, q.len]].forEach(function (sg) {
+          if (sg[1] - sg[0] < 0.01) return;
+          var r0 = q.at(sg[0], -dOut), r1 = q.at(sg[1], -dOut);
+          out.push(accDim(X(r0[0]), Y(r0[1]), X(r1[0]), Y(r1[1]), fmt(sg[1] - sg[0]), vert, false, "bench"));
+        });
+        [q.off, q.off + q.L].forEach(function (a1) { var w0 = q.at(a1, 0), w1 = q.at(a1, -dOut); out.push(guide(X(w0[0]), Y(w0[1]), X(w1[0]), Y(w1[1]), "var(--bench)")); });
       }
     });
     if (FLv && (Math.max.apply(null, fws) > 0 || SEATS.length)) out.push('<path d="' + pathOf(FLv, X, Y) + '" ' + fa + "/>");
@@ -1277,7 +1361,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var slopeA = 'stroke="var(--pan-edge)" stroke-opacity="0.3" stroke-width="1"', bad = pointProblems().length > 0;
       // slope sweeps from the flat spot line to the drain; with two drains each drain takes its side of the ridge
       slopeRegions(FLv).forEach(function (rg) {
-        rg.pts.forEach(function (c) { out.push('<line x1="' + X(c[0]) + '" y1="' + Y(c[1]) + '" x2="' + X(rg.d.x) + '" y2="' + Y(rg.d.y) + '" ' + slopeA + "/>"); });
+        rg.pts.forEach(function (c) {
+          if (seatBlocks(rg.d, c)) return;   // a line that would run over a seat or bench stops at its front instead (that corner has its own line)
+          out.push('<line x1="' + X(c[0]) + '" y1="' + Y(c[1]) + '" x2="' + X(rg.d.x) + '" y2="' + Y(rg.d.y) + '" ' + slopeA + "/>"); });
       });
       drainList().forEach(function (p, di) {
       var px = X(p.x), py = Y(p.y), DM = drainModel(), r = Math.max(DM.outer.size / 2 * s, 7 * k);
@@ -1292,8 +1378,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         out.push(accDim(x0, yb + dr + lane, px, yb + dr + lane, fmt(p.x), false, near.x, !!di));
         out.push(accDim(xr + dr + lane, y0, xr + dr + lane, py, fmt(p.y), true, near.y, !!di));
         // D1 / D2 bubbles name the two drain measurements (matching the fields); each sits on its dimension's row, just past the wall end
-        out.push(dimBadge(x0 - 20 * k, yb + dr + lane, b1, dc));
-        out.push(dimBadge(xr + dr + lane, y0 - 20 * k, b2, dc));
+        out.push(dimBadge(x0 - Math.max(28 * k, targetId ? 36 : 0), yb + dr + lane, b1, dc));   // clear of the red L on the order form
+        out.push(dimBadge(xr + dr + lane, y0 - 22 * k, b2, dc));
       }
       // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
       var r1 = r * (DM.inner.size / DM.outer.size);
@@ -1343,6 +1429,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       } else out.push(bar);
     }
 
+    seatTags.forEach(function (h) { out.push(h); });
     pickHandles.forEach(function (h) { out.push(h); });
     // order form (internal): the drain hole ring
     if (mode === "form" && state.drain === "point" && showInternal) {
@@ -1650,10 +1737,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return a + '<g transform="translate(' + xa + " " + my + ') rotate(-90)"><rect x="' + (-bw / 2) + '" y="' + (-bh / 2) + '" width="' + bw + '" height="' + bh + '" fill="var(--bg)"/><text x="0" y="' + 4.5 * k + '" ' + attrs + ">" + text + "</text></g>";
   }
   // Accent dimension outside the pan. The label sits on the line when it fits, otherwise one row further out.
-  function accDim(xa, ya, xb, yb2, text, vertical, warn, green) {
+  function accDim(xa, ya, xb, yb2, text, vertical, warn, tone) {   // tone: true = drain 2 green, "bench" = red-orange
     var len = vertical ? Math.abs(yb2 - ya) : Math.abs(xb - xa);
     if (len < 0.5) return "";
-    var col = warn ? "var(--bad)" : green ? "var(--drain2)" : "var(--accent)", mk = warn ? "url(#rtick)" : green ? "url(#gtick)" : "url(#atick)";
+    var col = warn ? "var(--bad)" : tone === "bench" ? "var(--bench)" : tone ? "var(--drain2)" : "var(--accent)", mk = warn ? "url(#rtick)" : tone === "bench" ? "url(#btick)" : tone ? "url(#gtick)" : "url(#atick)";
     var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= need, out = 6 * k + 12 * k;
     var line = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="' + col + '" stroke-width="1" marker-start="' + mk + '" marker-end="' + mk + '"/>';
     var attrs = 'font-family="var(--font-mono)" font-size="' + fs + '" fill="' + col + '" text-anchor="middle"';
@@ -2056,7 +2143,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           '<div class="group"><span class="label">Seats &amp; Benches: <span class="sub">The floor under each one stays flat.</span></span>' +
             seatList().map(function (q) {
               var list = q.type === "corner" ? RULES.seats.corner : RULES.seats.bench.filter(function (m) { return m.len <= q.len + 1e-9 || m.id === q.M.id; });   // only benches that fit this side
-              return '<div class="seat"><div class="seathead"><span class="dimbadge grey" aria-hidden="true">' + q.label + '</span><strong>' + (q.type === "corner" ? "Corner seat" : "Bench") + "</strong>" +
+              return '<div class="seat"><div class="seathead"><span class="dimbadge ' + (q.type === "bench" ? "bench" : "grey") + '" aria-hidden="true">' + q.label + '</span><strong>' + (q.type === "corner" ? "Corner seat" : "Bench") + "</strong>" +
                 '<button type="button" class="xbtn" data-seatdel="' + q.ri + '" aria-label="Remove ' + q.label + '" title="Remove">\u2715</button></div>' +
                 '<div class="field"><label for="ss' + q.ri + '">Size</label><select id="ss' + q.ri + '" data-seatsize="' + q.ri + '">' + list.map(function (m) {
                   return '<option value="' + m.id + '"' + (m.id === q.M.id ? " selected" : "") + ">" + m.name + "</option>";
