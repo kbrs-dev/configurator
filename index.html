@@ -1139,7 +1139,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.shape !== "rect" || !showDims(planMode) || state.drain !== "point") return { t: M, l: M, r: M + ex, b: M + ex };
     var on = {}, tw = ex, R = seatRows();
     Object.keys(R).forEach(function (j) { on[edgeSide(+j)] = true; });
-    var tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0) + (side === "top" && on.top && on.left ? 20 * k : 0); };
+    var tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0) + (side === "top" && on.top && on.left ? 32 * k : 0); };
     var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0) + 8; };
     return { t: tl("top"), l: tl("left"), r: rb("right"), b: rb("bottom") };
   }
@@ -1203,21 +1203,22 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // rows outside the pan: custom side labels sit closest, then drain measurements, then the overall size
     if (state.shape === "custom") { var PL = poly(); customDims(PL, X, Y, s, polyArea(PL) > 0 ? 1 : -1, mode === "size"); }   // count the dimension rows first
     var isC = state.shape === "custom", dr = (isC ? 20 + Math.max(1, customLanes) * 22 + 2 : 16) * k, ovr = (isC ? 42 : 14) * k;
-    // overall dimensions
-    if (!isC) out.push(dimLine(x0, y0 - ovr, xr, y0 - ovr, fmt(state.w), dimA, false));
-    // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
-    var bRight = state.shape === "neo" && state.neo.corner === "fl", bx0 = bRight ? xr + (showDims(mode) ? (twoDrains() ? 96 : 46) : 14) * k : x0 - ovr;
-    if (!isC) out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
     // seats and benches get red-orange position measurements on a row of their own outside a wall
     var benchRows = {}, SROWS = mode !== "size" && showDims(mode) && state.drain === "point" ? seatRows() : {};
     Object.keys(SROWS).forEach(function (j) { benchRows[edgeSide(+j) || "e" + j] = true; });
-    var benchPush = 24 * k, topExtra = benchRows.top && benchRows.left ? 20 * k : 0;   // rows on the top and left: the top row moves out so the left row's bubble fits under it   // how much further out things beyond a bench row move
+    var benchPush = 24 * k, topExtra = benchRows.top && benchRows.left ? 32 * k : 0;   // rows on the top and left: the top row moves out so the left row's bubble fits under it
+    // overall dimensions (A, B) are the outermost lines: any seat row on that side sits between them and the pan
+    var aOff = ovr + (benchRows.top ? 20 * k + topExtra : 0), bOff = ovr + (benchRows.left ? 20 * k : 0);
+    if (!isC) out.push(dimLine(x0, y0 - aOff, xr, y0 - aOff, fmt(state.w), dimA, false));
+    // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
+    var bRight = state.shape === "neo" && state.neo.corner === "fl", bx0 = bRight ? xr + (showDims(mode) ? (twoDrains() ? 96 : 46) : 14) * k : x0 - bOff;
+    if (!isC) out.push(dimLine(bx0, y0, bx0, yb, fmt(state.d), dimA, true));
     // circled letters name each measurement: A = length, B = width (matching the fields)
     var fixedSpots = [];
     if (state.shape === "rect" || state.shape === "neo") {
-      fixedSpots.push([cx, y0 - ovr - 26 * k - (benchRows.top ? benchPush + topExtra : 0)], [bRight ? bx0 + 26 * k : bx0 - 26 * k - (benchRows.left ? benchPush : 0), cy]);
-      out.push(dimBadge(cx, y0 - ovr - 26 * k - (benchRows.top ? benchPush + topExtra : 0), "A", "var(--ink)"));   // size letters match the black dimension lines
-      out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k - (benchRows.left ? benchPush : 0), cy, "B", "var(--ink)"));
+      fixedSpots.push([cx, y0 - aOff - 26 * k], [bRight ? bx0 + 26 * k : bx0 - 26 * k, cy]);
+      out.push(dimBadge(cx, y0 - aOff - 26 * k, "A", "var(--ink)"));   // size letters match the black dimension lines
+      out.push(dimBadge(bRight ? bx0 + 26 * k : bx0 - 26 * k, cy, "B", "var(--ink)"));
     }
 
 
@@ -1239,7 +1240,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var minX = Math.min.apply(null, bbX), maxX = Math.max.apply(null, bbX), minY = Math.min.apply(null, bbY), maxY = Math.max.apply(null, bbY);
     function rowOut(j) {   // how far out (plan inches) a seat measurement row sits from wall j
       var sd = edgeSide(j), twb = twoDrains() ? 32 * k : 0;
-      return (sd === "top" ? ovr + 16 * k + topExtra : sd === "left" ? ovr + 16 * k : sd === "right" || sd === "bottom" ? dr + twb + 28 * k : 26 * k) / s;
+      return (sd === "top" ? ovr + topExtra : sd === "left" ? ovr : sd === "right" || sd === "bottom" ? dr + twb + 28 * k : 26 * k) / s;
     }
     function seatTagSpot(j, mid) {   // where the bubble goes for a seat touching wall j at plan point mid; lower rank = clearer side
       var e = panE[j], n = e.n, tw = (twoDrains() && showDims(mode) ? 32 * k : 0), sx = X(mid[0]), sy = Y(mid[1]), sd = edgeSide(j), bp = benchRows[sd || "e" + j] ? benchPush : 0;
