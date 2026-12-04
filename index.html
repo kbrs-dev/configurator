@@ -742,6 +742,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var L = state[ax], a = tp.at + o / 2, b = L - tp.at + o / 2;   // each piece gets half of the 1" blank oversize
       var hw = ax === "w" ? bw / 2 : bw, hd = ax === "d" ? bd / 2 : bd;
       res.pieces = 2; res.pieceW = hw; res.pieceD = hd; res.tileAt = tp.at; res.tileMoved = tp.moved;
+      res.pieceSizes = tp.moved ? (ax === "w" ? [[a, bd], [b, bd]] : [[bw, a], [bw, b]]) : [[hw, hd], [hw, hd]];   // each piece's blank for the machine layout
       var pieceTxt = function (v) { return ax === "w" ? n3(v) + " \u00d7 " + n3(bd) : n3(bw) + " \u00d7 " + n3(v); };
       res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece. Tile in Aspire: " +
         (tp.moved
@@ -2512,12 +2513,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows = [
         ["Drain code", t.code + " (" + byId(RULES.point.models, state.point.model).name + ")"],
       ].concat(state.shape === "neo" ? [["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]] : []).concat([
-        ["Perimeter Flat Spot", flatPer() ? flatText(function (v) { return n3(v) + "\u2033"; }) + " (draw the flat spot line from the points below, not an offset)" : n3(t.flat) + "\u2033"],
-      ]).concat(twoDrains() ? [["Drains", "2 (" + drainModel().name + " \u00d7 2); ridge halfway between them, parallel to the walls"]].concat(drainList().map(function (d, i) {
+        ["Perimeter Flat Spot", flatPer() ? flatText(function (v) { return n3(v) + "\u2033"; }) : n3(t.flat) + "\u2033"],
+      ]).concat(twoDrains() ? [["Drains", "2 (" + drainModel().name + " \u00d7 2)"]].concat(drainList().map(function (d, i) {
         var q = formXY([[d.x, d.y]])[0]; return ["Drain " + (i + 1) + " center", "X " + n3(Math.round(q[0] * 1000) / 1000) + "\u2033, Y " + n3(Math.round(q[1] * 1000) / 1000) + "\u2033 from the red L"];
       })).concat((function () { var R = ridgeLine(flatLine()); if (!R) return []; var q = formXY(R), r3 = function (v) { return n3(Math.round(v * 1000) / 1000); };
-        return [["Ridge (high line)", "from X " + r3(q[0][0]) + ", Y " + r3(q[0][1]) + " to X " + r3(q[1][0]) + ", Y " + r3(q[1][1]) + " (from the red L)"]]; })()) : []).concat(seatList().length ? [["Seats & benches", seatText() + " (floor under each is flat at the perimeter flat spot height; see the flat spot line below)"]] : []).concat([
-        ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033 (outside of drain ring to flat spot line" + (twoDrains() ? ", the longer of the two drains" : "") + ")"],
+        return [["Ridge (high line)", "from X " + r3(q[0][0]) + ", Y " + r3(q[0][1]) + " to X " + r3(q[1][0]) + ", Y " + r3(q[1][1]) + " (from the red L)"]]; })()) : []).concat(seatList().length ? [["Seats & benches", seatText()]] : []).concat([
+        ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
         ["Slope rise", n3(t.rise) + "\u2033 (2% nominal)"],
         ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "")],
@@ -2526,10 +2527,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"]];
       if (state.shape === "neo") rows.push(["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]);
     }
-    rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033 (finished size + " + RULES.blankOversize + "\u2033 for a clean perimeter cut" + (state.ship.cut && !pr.mustSplit ? ", + " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut" : "") + ")"]);
-    if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
+    rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033" + (state.ship.cut && !pr.mustSplit ? " (+ " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut)" : "")]);
+    if (pr.mustSplit && pr.pieceSizes) {
+      var pz = function (q) { return n3(Math.round(q[0] * 1000) / 1000) + "\u2033 \u00d7 " + n3(Math.round(q[1] * 1000) / 1000) + "\u2033"; };
+      rows.push(["Tile Required", "2 Pieces \u2014 " + pr.pieceSizes.map(pz).join(" and ") + (pr.tileMoved ? " (tile line at " + tileFromL(pr.axis, pr.tileAt) + ")" : "") + (/needs review/.test(pr.note || "") ? " \u2014 a piece still doesn\u2019t fit the machine; needs review" : "")]);
+    } else if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' +
-      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + (state.drain === "point" && (flatPer() || seatList().length) ? flatLineHtml() : "") + aspireNotes() + "</section>";
+      '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + aspireNotes() + "</section>";
   }
   /* Outline for Aspire, as the order form drawing is oriented, measured from the red L origin (bottom-left).
      X runs right and Y runs up. Each side's A is the direction of the line the way Aspire shows it while drawing
@@ -2625,6 +2629,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["drain_code", tt.code]);
       if (drainModel().grates) rows.push(["drain_grate", byId(RULES.point.grates, state.point.grate).name]);
       rows.push(["flat_spot_in", flatPer() ? flatText(n3) : n3(tt.flat)]);
+      // the flat spot line as points from the red L (for building the Aspire file later; not shown on the order form)
+      rows.push(["flat_spot_line_points_in", formXY(flatLine()).map(function (q, i) { return "FP" + (i + 1) + "(" + n3(Math.round(q[0] * 1000) / 1000) + ", " + n3(Math.round(q[1] * 1000) / 1000) + ")"; }).join(" ")]);
       rows.push(["thickness_in", n3(tt.thickness) + (tt.custom ? " (requested)" : "")]);
       rows.push(["longest_run_in", n3(Math.round(tt.run * 1000) / 1000)]);
       rows.push(["slope_rise_in", n3(tt.rise)]);
