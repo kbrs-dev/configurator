@@ -329,6 +329,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       drain1: 4.25,           // drain hole diameter
       drain2: 6.75,           // recessed area around the drain
       zeroPlane: 1.0625,      // standard zero plane height
+      minThickness: 2,        // thinnest standard T2 pan; 1.5" only when the customer requests it (Special requests). T1 drains: 1.5" standard
       trueSlope: 0.25,        // true slope: rise = longest run / 12 x 1/4. Used instead of the table on small pans (runs under 45",
                               // where it's less than 15/16") and when a drain is within 10" of a wall (red) if true slope is the lower of the two
       // run = outside of the drain ring to the inside of the flat spot line, longest distance
@@ -505,7 +506,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function thickFor(rise) {   // the thinnest pan that keeps the drain type's standard zero plane
     var zp = (RULES[drainModel().code] || RULES.T2).zeroPlane, L = RULES.thicknesses;
-    for (var i = 0; i < L.length; i++) if (L[i] >= RULES.T2.table[0].thickness && L[i] - rise >= zp - 1e-9) return L[i];   // never thinner than the table's 2"
+    for (var i = 0; i < L.length; i++) if (L[i] >= (RULES[drainModel().code] || RULES.T2).minThickness && L[i] - rise >= zp - 1e-9) return L[i];   // never thinner than the drain type's standard minimum
     return L[L.length - 1];
   }
   function riseRule(run) {   // {rise, thickness, why ("" = T2 table), row}
@@ -2498,7 +2499,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function thickOptions() {
     var t = t2();
     return [{ id: "auto", name: "Standard (" + fmt(t.stdThickness) + ")" }].concat(RULES.thicknesses.map(function (v) {
-      return { id: String(v), name: fmt(v), disabled: v === t.stdThickness || v - t.rise < RULES.minZeroPlane - 1e-9 };
+      return { id: String(v), name: fmt(v), disabled: v === t.stdThickness || v - t.farHeight < RULES.minZeroPlane - 1e-9 };   // farHeight includes any ramp
     }));
   }
   function renderPoint() {
