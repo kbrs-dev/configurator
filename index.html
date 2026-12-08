@@ -162,6 +162,16 @@ p { margin: 0; }
 .alert { padding: 12px 14px; border-radius: 8px; font-size: 14px; background: var(--warn-soft); color: var(--ink); border: 1px solid var(--warn); }
 .alert strong { color: var(--warn); }
 .alerts { display: flex; flex-direction: column; gap: 8px; }
+.steep { padding: 12px 14px; border-radius: 8px; font-size: 14px; background: var(--warn-soft); color: var(--ink); border: 1.5px solid var(--bad); display: flex; flex-direction: column; gap: 8px; }
+.steep:empty { display: none; }
+.steepwrap:not(:empty) { margin-top: 12px; }
+.steep p { margin: 0; }
+.steep ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.steep #steephead { color: var(--bad); }
+.steep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.steep-row .btn { white-space: normal; text-align: left; }
+.steep .check { align-items: flex-start; font-weight: 600; min-height: 0; padding-top: 4px; }
+.steep .check input { margin-top: 1px; accent-color: var(--bad); }
 select { min-height: 44px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 15px var(--font-body); width: 100%; }
 input[type="text"], textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 15px var(--font-body); }
 textarea { min-height: 88px; resize: vertical; }
@@ -299,7 +309,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       ],
       outerDia: 6.75,         // Oatey recess diameter (other models use their own outer size)
       suggestFromWall: 10,    // suggested minimum, drain center to any wall (KBRS); closer turns the measurement red
-      nearWallFlat: 0.5,      // standard flat spot when the drain is closer than that
+      nearWallFlat: 0.5,      // standard flat spot when the drain is closer than that, or when the floor would be too steep
+      maxSlopePerFt: 0.5,     // plumbing code (IPC 417.5.2 / IRC P2709.1): shower floors slope 1/4" to 1/2" per foot. Steeper needs the customer's OK.
+      steepOverCentered: 0.125, // small pans run past 1/2" per foot even centered (the T2 rise is at least 15/16"), so warn only when a side is
+                              // also this much (per foot) steeper than the same pan with the drain centered. PLACEHOLDER (to confirm with KBRS)
       minEdgeToWall: 2,       // PLACEHOLDER: drain edge to wall, past the flat spot
       minDrainGap: 12         // PLACEHOLDER: two drains: edge to edge at least this far apart
     },
@@ -441,7 +454,163 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   /* ---------- Derived geometry ---------- */
-  function flatW() { return state.point.flatCustom ? state.point.flat : drainNearWall() ? RULES.point.nearWallFlat : RULES.flatSpot.standard; }
+  function flatW() {
+    if (state.point.flatCustom) return state.point.flat;
+    if (drainNearWall() || steepAt(RULES.flatSpot.standard)) return RULES.point.nearWallFlat;
+    return RULES.flatSpot.standard;
+  }
+  /* ---------- Steep slope check ----------
+     The flat spot line is level and the drain sits one rise lower, so every face of the floor drops the same amount.
+     A face whose edge is close to the drain gets that whole drop over a short run: steep. Code allows 1/4" to 1/2" per foot. */
+  function widthsAt(base) {   // flat spot widths per side for a base width (keeps any per-side widths the customer typed)
+    var n = poly().length, S = state.point.flatSides || [], out = [];
+    for (var i = 0; i < n; i++) out.push(flatPer() && typeof S[i] === "number" ? S[i] : base);
+    return out;
+  }
+  function riseFor(ws) {   // the T2 table row for these flat spot widths (same rule as t2(), without asking flatW)
+    var T = RULES.T2, best = -1;
+    slopeRegions(flatLine(ws)).forEach(function (rg) { rg.pts.forEach(function (c) { best = Math.max(best, Math.hypot(c[0] - rg.d.x, c[1] - rg.d.y)); }); });
+    var run = best - drainHalf();
+    for (var i = 0; i < T.table.length; i++) if (run <= T.table[i].maxRun) return T.table[i];
+    return T.table[T.table.length - 1];
+  }
+  function wallName(j) {
+    var sd = edgeSide(j);
+    if (sd) return { top: "back wall", bottom: "front / entry", left: "left wall", right: "right wall" }[sd];
+    return state.shape === "neo" ? "angled wall" : "wall " + letter(j) + "\u2013" + letter((j + 1) % poly().length);
+  }
+  // Each face's slope: { rise, faces: [{drain, wall, run, perFt, pct, a, b}] steepest first, max }
+  function slopeFacesRaw(ws) {
+    if (state.drain !== "point") return { rise: 0, faces: [], max: 0 };
+    var rise = riseFor(ws).rise, FL = flatLine(ws), E = panEdges(), D = drainList(), h = drainHalf(), S = seatList(), byWall = {};
+    var rN = D.length > 1 ? ridgeNormal() : null, c0 = rN ? (rN[0] * (D[0].x + D[1].x) + rN[1] * (D[0].y + D[1].y)) / 2 : 0;
+    var onRidge = function (q) { return rN && Math.abs(rN[0] * q[0] + rN[1] * q[1] - c0) < 1e-6; };
+    var wMax = Math.max.apply(null, ws);
+    slopeRegions(FL).forEach(function (rg, di) {
+      var m = rg.pts.length;
+      for (var i = 0; i < m; i++) {
+        var A = rg.pts[i], B = rg.pts[(i + 1) % m], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        if (len < 2 || (onRidge(A) && onRidge(B))) continue;
+        var run = Math.max(0.25, segDist(rg.d.x, rg.d.y, A, B) - h), per = rise / run * 12, mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], nm = "";
+        S.forEach(function (q) { if (!nm && edgeDist(q.pts, mid[0], mid[1]) <= wMax + 0.01) nm = "front of " + q.label; });
+        if (!nm) {
+          var dx = (B[0] - A[0]) / len, dy = (B[1] - A[1]) / len, bj = -1, bd = Infinity;
+          E.forEach(function (e, j) { if (Math.abs(e.d[0] * dx + e.d[1] * dy) < 0.999) return; var dd = segDist(mid[0], mid[1], e.a, e.b); if (dd < bd) { bd = dd; bj = j; } });
+          nm = bj < 0 ? "angled side" : wallName(bj);
+        }
+        var key = di + "|" + nm;
+        if (!byWall[key] || per > byWall[key].perFt) byWall[key] = { drain: di, wall: nm, run: run, perFt: per, pct: rise / run * 100, a: A, b: B, d: rg.d };
+      }
+    });
+    var faces = Object.keys(byWall).map(function (kk) { return byWall[kk]; }).sort(function (a, b) { return b.perFt - a.perFt; });
+    return { rise: rise, faces: faces, max: faces.length ? faces[0].perFt : 0 };
+  }
+  var slopeMemo = {}, slopeMemoN = 0;
+  function slopeFaces(ws) {
+    var key = JSON.stringify([state.drain, state.shape, state.w, state.d, state.neo, state.custom, state.point, ws]);
+    if (slopeMemo[key]) return slopeMemo[key];
+    if (++slopeMemoN > 200) { slopeMemo = {}; slopeMemoN = 0; }
+    return (slopeMemo[key] = slopeFacesRaw(ws));
+  }
+  // How steep the same pan is with the drain centered (two drains: at their starting spots), at the standard flat spot
+  var baseMemo = { key: null, val: 0 };
+  function centeredSlope() {
+    var P = state.point, key = JSON.stringify([state.shape, state.w, state.d, state.neo, state.custom, P.two, P.seats, P.model, P.flatCustom, P.flat, P.flatPer, P.flatSides]);
+    if (baseMemo.key === key) return baseMemo.val;
+    var keep = { centered: P.centered, x: P.x, y: P.y, x2: P.x2, y2: P.y2 };
+    if (P.two) placeTwoDrains(); else P.centered = true;
+    var v = slopeFacesRaw(widthsAt(P.flatCustom ? P.flat : RULES.flatSpot.standard)).max;
+    P.centered = keep.centered; P.x = keep.x; P.y = keep.y; P.x2 = keep.x2; P.y2 = keep.y2;
+    baseMemo = { key: key, val: v };
+    return v;
+  }
+  function steepLimit() { return Math.max(RULES.point.maxSlopePerFt, centeredSlope() + RULES.point.steepOverCentered); }
+  function tooSteep(v) { return v > steepLimit() + 1e-9; }
+  function steepAt(base) { return state.drain === "point" && tooSteep(slopeFaces(widthsAt(base)).max); }
+  function r16(v) { return Math.round(v * 16) / 16; }
+  // The current floor: steep faces only, plus whether the customer accepted it
+  function steepInfo() {
+    var F = slopeFaces(flatWidths()), list = F.faces.filter(function (f) { return tooSteep(f.perFt); }), mx = r16(F.max);
+    return { steep: list.length > 0, faces: list, rise: F.rise, max: F.max, maxR: mx, acked: list.length > 0 && +state.point.steepAck >= mx - 1e-9 };
+  }
+  function perFtText(v) { return fmt(r16(v)) + " per foot"; }
+  // The nearest drain spot (moving the drain with the steepest side; a second drain stays put) where no side is too steep.
+  // Returns {x, y, di, ok} (ok false: no spot works, x/y is the flattest spot found) or null.
+  var moveMemo = { key: null, val: null };
+  function steepMove() {
+    var si = steepInfo();
+    if (!si.steep) return null;
+    var di = si.faces[0].drain, key = JSON.stringify([state.shape, state.w, state.d, state.neo, state.custom, state.point, di]);
+    if (moveMemo.key === key) return moveMemo.val;
+    var P = state.point, keep = { centered: P.centered, x: P.x, y: P.y, x2: P.x2, y2: P.y2 }, cur = di ? pointPos2() : pointPos(), PL = poly();
+    var other = twoDrains() ? (di ? pointPos() : pointPos2()) : null, gapNeed = 2 * drainHalf() + RULES.point.minDrainGap;
+    P.centered = false;
+    var test = function (x, y) {
+      if (!inPoly(PL, x, y) || drainTooClose(x, y)) return Infinity;
+      if (other && Math.hypot(other.x - x, other.y - y) < gapNeed - 1e-9) return Infinity;
+      if (di) { P.x2 = x; P.y2 = y; } else { P.x = x; P.y = y; }
+      return slopeFacesRaw(widthsAt(P.flatCustom ? P.flat : RULES.point.nearWallFlat)).max;
+    };
+    var xs = PL.map(function (q) { return q[0]; }), ys = PL.map(function (q) { return q[1]; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    var g = Math.max(1, Math.max(x1 - x0, y1 - y0) / 60), best = null, flat = null;
+    var consider = function (x, y) {
+      var v = test(x, y), dd = Math.hypot(x - cur.x, y - cur.y);
+      if (v === Infinity) return;
+      if (!tooSteep(v) && (!best || dd < best.dd - 1e-9)) best = { x: x, y: y, dd: dd, v: v };
+      if (!flat || v < flat.v - 1e-9) flat = { x: x, y: y, dd: dd, v: v };
+    };
+    for (var x = x0 + g / 2; x < x1; x += g) for (var y = y0 + g / 2; y < y1; y += g) consider(snap(x, 4), snap(y, 4));
+    var refine = function (c) {   // look closer around the best coarse spot, in 1/4" steps
+      if (!c) return;
+      for (var ax = -g; ax <= g + 1e-9; ax += 0.25) for (var ay = -g; ay <= g + 1e-9; ay += 0.25) consider(snap(c.x + ax, 4), snap(c.y + ay, 4));
+    };
+    refine(best || flat);
+    if (best) refine(best);
+    P.centered = keep.centered; P.x = keep.x; P.y = keep.y; P.x2 = keep.x2; P.y2 = keep.y2;
+    var pick = best || flat, val = pick ? { x: pick.x, y: pick.y, di: di, ok: !!best, v: pick.v } : null;
+    moveMemo = { key: key, val: val };
+    return val;
+  }
+  // Switch to a linear drain along the wall nearest the drain, keeping the pan's shape and size, and open its details
+  function steepToLinear() {
+    var p = pointPos(), dist = { back: p.y, front: state.d - p.y, left: p.x, right: state.w - p.x };
+    var walls = WALLS.map(function (w) { return w.id; }).filter(wallOk).sort(function (a, b) { return (Math.round(wallLen(b)) - Math.round(wallLen(a))) || dist[a] - dist[b]; });   // a long wall keeps the run short
+    state.drain = "linear";
+    if (walls.length) {
+      var L = state.linear, mx = linMaxLen(walls[0]), fit = RULES.linear.lengths.filter(function (l) { return l <= mx + 1e-9; });
+      L.wall = walls[0]; L.centered = true;
+      if (fit.length) { L.length = fit[fit.length - 1]; L.other = false; } else { L.length = Math.max(RULES.linear.minLength, Math.floor(mx)); L.other = true; }
+    }
+    go(stepIndex("location"));
+  }
+  function steepHtml(dragging) {
+    var si = steepInfo();
+    if (!si.steep) return "";
+    var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
+    var li = si.faces.map(function (f) {
+      return "<li>" + (two ? "Drain " + (f.drain + 1) + ", " : "") + (two ? "at" : "At") + " the " + f.wall + ": drops " + fmt(si.rise) + " over " + fmt(f.run) + " \u2014 about <strong>" + perFtText(f.perFt) + "</strong> (" + Math.round(f.pct) + "%)</li>";
+    }).join("");
+    var auto = !state.point.flatCustom ? "<p>We set the perimeter flat spot to " + fmt(RULES.point.nearWallFlat) + " to ease it a little.</p>" : "";
+    var mv = dragging ? null : steepMove(), fix = "";
+    if (mv && mv.ok) {
+      var cur = mv.di ? pointPos2() : pointPos(), b1 = mv.di ? "D3" : "D1", b2 = mv.di ? "D4" : "D2", f0 = si.faces[0], wl = /wall|entry/.test(f0.wall) && f0.wall.indexOf("front of") < 0 ? f0.wall : "";
+      var E = panEdges(), wd = function (q) { var m = Infinity; E.forEach(function (e, j) { if (wallName(j) === wl) m = Math.min(m, segDist(q.x, q.y, e.a, e.b)); }); return m; };
+      fix = '<div class="steep-row"><button type="button" class="btn small" data-steepmove>Move ' + (two ? "drain " + (mv.di + 1) : "the drain") + " to " + b1 + " " + fmt(mv.x) + ", " + b2 + " " + fmt(mv.y) + "</button>" +
+        (wl && isFinite(wd(cur)) ? '<span class="sub">about ' + fmt(Math.round(wd(mv) * 4) / 4) + " from the " + wl + " (now " + fmt(wd(cur)) + ")" + (mv.v > RULES.point.maxSlopePerFt + 1e-9 ? "; still about " + perFtText(mv.v) + ", close to the flattest this size gets" : "") + "</span>" : "") + "</div>";
+    } else if (mv) {
+      fix = two ? "<p>Moving one drain won\u2019t fix it. Move both drains away from the walls and seats, toward the middle of each half, or switch to a linear drain.</p>" : "<p>Moving the drain won\u2019t fix it: no spot in this pan keeps every side under about " + perFtText(steepLimit()) + " (the flattest is about " + perFtText(mv.v) + "). A linear drain is the better fit for this size.</p>";
+    }
+    var lin = '<div class="steep-row"><button type="button" class="btn small" data-steeplinear>Switch to a linear drain</button><span class="sub">keeps your shape and size</span></div>';
+    return '<div class="steep" role="group" aria-labelledby="steephead">' +
+      '<strong id="steephead">Steeper than plumbing code allows near the drain.</strong>' +
+      "<p>Code allows " + fmt(0.25) + " to " + lim + " per foot. The floor drops " + fmt(si.rise) + " to the drain on every side, so the sides closest to the drain get steep" +
+      (centeredSlope() > RULES.point.maxSlopePerFt + 1e-9 ? " (even with the drain centered, this size runs about " + perFtText(centeredSlope()) + ")" : "") + ":</p>" +
+      "<ul>" + li + "</ul>" + auto +
+      "<p><strong>To fix it:</strong></p>" + fix + lin +
+      '<label class="check"><input type="checkbox" id="steepack"' + (si.acked ? " checked" : "") + "> <span>I understand the floor will be steeper than code allows near the drain (up to " + perFtText(si.max) + ") and I accept it.</span></label>" +
+      "</div>";
+  }
   // Which drain measurements fall inside the suggested 10" from a wall: {x: left/right, y: back/front, any}
   function drainNear() {
     if (state.drain !== "point") return { x: false, y: false, any: false };
@@ -462,11 +631,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   var flatEditing = false;
   var seatPicking = false;   // "corner" or "bench" while waiting for a tap on the drawing   // per-side flat spot: fields and drag handles only show after the pencil is clicked
   function flatPer() { return !!state.point.flatPer && state.drain === "point"; }
-  function flatWidths() {
-    var n = poly().length, base = flatW(), S = state.point.flatSides || [], out = [];
-    for (var i = 0; i < n; i++) out.push(flatPer() && typeof S[i] === "number" ? S[i] : base);
-    return out;
-  }
+  function flatWidths() { return widthsAt(flatW()); }
   function flatText(f) {   // "1″" or "F1 1″ · F2 3″ …"
     f = f || fmt;
     if (!flatPer()) return f(flatW());
@@ -940,7 +1105,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (panArea() > RULES.size.maxArea) p.push("<strong>Too large to order online.</strong> This pan is " + Math.round(panArea()).toLocaleString() + " sq in; online orders go up to " + RULES.size.maxArea.toLocaleString() + " sq in. Contact KBRS for a quote on this size.");
     return p;
   }
-  function pointProblems() {
+  function pointLayoutProblems() {
     var p = [], P = poly(), D = drainList(), two = D.length > 1;
     D.forEach(function (pos, i) {
       var nm = two ? "Drain " + (i + 1) : "The drain";
@@ -960,6 +1125,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     });
     for (var a = 0; a < S.length; a++) for (var b2 = a + 1; b2 < S.length; b2++)
       if (polysOverlap(S[a].pts, S[b2].pts)) p.push("<strong>" + S[a].label + " and " + S[b2].label + " overlap.</strong> Move one of them.");
+    return p;
+  }
+  function pointProblems() {
+    var p = pointLayoutProblems();
+    if (!p.length) { var si = steepInfo(); if (si.steep && !si.acked) p.push("<strong>Too steep near the drain.</strong> Move the drain, or accept the steeper slope in the note below."); }
     return p;
   }
   function linearProblems() {
@@ -1433,6 +1603,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         rg.pts.forEach(function (c) {
           if (seatBlocks(rg.d, c)) return;   // a line that would run over a seat or bench stops at its front instead (that corner has its own line)
           out.push('<line x1="' + X(c[0]) + '" y1="' + Y(c[1]) + '" x2="' + X(rg.d.x) + '" y2="' + Y(rg.d.y) + '" ' + slopeA + "/>"); });
+      });
+      // sides steeper than code: shaded red with how steep they are
+      if (!pointLayoutProblems().length) steepInfo().faces.forEach(function (f) {
+        out.push('<polygon points="' + [[f.d.x, f.d.y], f.a, f.b].map(function (q) { return X(q[0]) + "," + Y(q[1]); }).join(" ") + '" fill="var(--bad)" fill-opacity="0.13" stroke="none"/>');
+        out.push('<line x1="' + X(f.a[0]) + '" y1="' + Y(f.a[1]) + '" x2="' + X(f.b[0]) + '" y2="' + Y(f.b[1]) + '" stroke="var(--bad)" stroke-width="' + 2 * k + '"/>');
       });
       drainList().forEach(function (p, di) {
       var px = X(p.x), py = Y(p.y), DM = drainModel(), r = Math.max(DM.outer.size / 2 * s, 7 * k);
@@ -2184,7 +2359,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var P = state.point, pos = pointPos();
     $step.innerHTML =
       '<div><h2>Place your drain.</h2><p class="lede">Choose the grate and where the drain sits. Measurements go to the center of the drain.</p></div>' +
-      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it.' + (flatPer() && flatEditing ? " Drag a dashed flat spot line to change that side." : "") + ' On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it.' + (flatPer() && flatEditing ? " Drag a dashed flat spot line to change that side." : "") + ' On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p><div id="steep" class="steepwrap"></div></div>' +
         '<div class="fields">' +
           '<div class="field"><label for="model">Drain model</label><div class="inputrow"><select id="model">' + RULES.point.models.map(function (m) {
             return '<option value="' + m.id + '"' + (m.id === drainModel().id ? " selected" : "") + ">" + m.name + "</option>";
@@ -2305,10 +2480,27 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return centerCheck(pointPos().x, v); });
     live = function () {
       if (!drag) drawPlan("drain", false);
-      var tips = drainNear().any && !pointProblems().length ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
-      document.getElementById("alerts").innerHTML = alertsHtml(pointProblems().concat(tips));
+      var lay = pointLayoutProblems(), stp = lay.length ? "" : steepHtml(!!drag);
+      var tips = drainNear().any && !lay.length && !stp ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
+      document.getElementById("alerts").innerHTML = alertsHtml(lay.concat(tips));
+      var sb = document.getElementById("steep"); if (sb.innerHTML !== stp) sb.innerHTML = stp;
       var fv = document.getElementById("flatval"); if (fv) fv.textContent = flatPer() ? flatText() : fmt(flatW());
     };
+    var sbx = document.getElementById("steep");
+    sbx.addEventListener("click", function (e) {
+      if (e.target.closest("[data-steeplinear]")) { steepToLinear(); return; }
+      if (e.target.closest("[data-steepmove]")) {
+        var mv = steepMove(); if (!mv || !mv.ok) return;
+        P.centered = false;
+        if (mv.di) { P.x2 = mv.x; P.y2 = mv.y; } else { P.x = mv.x; P.y = mv.y; }
+        renderPoint(); refreshLive();
+      }
+    });
+    sbx.addEventListener("change", function (e) {
+      if (e.target.id !== "steepack") return;
+      P.steepAck = e.target.checked ? steepInfo().maxR : 0;
+      refreshLive();
+    });
     drawPlan("drain", false);
     live();
   }
@@ -2444,6 +2636,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (drainModel().grates) rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
       if (twoDrains()) rows.push(["Drains", "2"]);
       rows.push(["Perimeter Flat Spot", flatText(), true]);
+      var siC = steepInfo();
+      if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot) \u2014 " + (siC.acked ? "accepted by customer" : "not accepted")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
     } else if (state.drain === "linear") {
@@ -2521,6 +2715,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
         ["Slope rise", n3(t.rise) + "\u2033 (2% nominal)"],
+      ]).concat(steepInfo().steep ? [["Steep faces", steepInfo().faces.map(function (f) { return (twoDrains() ? "Drain " + (f.drain + 1) + " " : "") + f.wall + ": " + n3(t.rise) + "\u2033 over " + n3(Math.round(f.run * 1000) / 1000) + "\u2033 = " + (Math.round(f.perFt * 100) / 100) + "\u2033/ft (" + Math.round(f.pct) + "%)"; }).join("; ") + (steepInfo().acked ? " \u2014 customer accepted" : " \u2014 NOT accepted")]] : []).concat([
         ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "")],
       ]).concat(cadDrainRows(t));
     } else {
@@ -2634,6 +2829,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["thickness_in", n3(tt.thickness) + (tt.custom ? " (requested)" : "")]);
       rows.push(["longest_run_in", n3(Math.round(tt.run * 1000) / 1000)]);
       rows.push(["slope_rise_in", n3(tt.rise)]);
+      var siS = steepInfo();
+      rows.push(["steepest_slope_in_per_ft", (Math.round(slopeFaces(flatWidths()).max * 1000) / 1000).toString()]);
+      if (siS.steep) {
+        rows.push(["steep_faces", siS.faces.map(function (f) { return (twoDrains() ? "drain" + (f.drain + 1) + " " : "") + f.wall + " run " + n3(Math.round(f.run * 1000) / 1000) + " = " + (Math.round(f.perFt * 100) / 100) + "/ft"; }).join("; ")]);
+        rows.push(["steep_slope_accepted", siS.acked ? "yes" : "no"]);
+      }
       rows.push(["zero_plane_in", n3(tt.zeroPlane)]);
       rows.push(["drain1_hole_cut_depth_in", n3(tt.holeDepth)]);
       rows.push(["drain2_recess_cut_depth_in", n3(tt.recessDepth)]);
@@ -2682,6 +2883,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Drain", drainLine, drainSub, stepIndex("location")) +
             row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
+            (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
             row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
