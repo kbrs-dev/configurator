@@ -750,9 +750,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function steepHtml(dragging) {
     var si = steepInfo(), rp = rampOn();
     if (!si.steep && !rp) return "";
-    var auto = rp && rampAuto(), rampOff = auto ? "<p class=\"sub\">Added automatically: on pans this long, a drain this close to a wall needs it.</p>" : '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove the ramp</button></div>';
-    if (!si.steep) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Far-end ramp on.</strong>' +
-      "<p>The floor ramps " + rampText(rp) + ", then slopes to the drain. No side is steeper than about " + perFtText(si.max) + ". The " + rp.wall + " ends about " + fmt(r16(rp.rise)) + " higher than the other walls.</p>" + rampOff + "</div>";
+    var auto = rp && rampAuto(), rampOff = auto ? "" : '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove ramp</button></div>';
+    var higher = rp ? "That end will sit about " + fmt(r16(rp.rise)) + " higher than the rest." : "";
+    if (!si.steep) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
+      "<p>With the drain this close to one end, a normal slope gets too steep near the drain. We\u2019ll gently raise the far end so the floor still drains properly. " + higher + "</p>" + rampOff + "</div>";
     var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
     var li = si.faces.map(function (f) {
       return "<li>" + (two ? "Drain " + (f.drain + 1) + ", " : "") + (two ? "at" : "At") + " the " + f.wall + ": drops " + fmt(si.rise) + " over " + fmt(f.run) + " \u2014 about <strong>" + perFtText(f.perFt) + "</strong> (" + Math.round(f.pct) + "%)</li>";
@@ -770,10 +771,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     var lin = '<div class="steep-row"><button type="button" class="btn small" data-steeplinear>Switch to a linear drain</button><span class="sub">keeps your shape and size</span></div>';
     var rpl = rampPlan(), ramp = "";
-    if (rp) ramp = "<p><strong>Far-end ramp on:</strong> the floor ramps " + rampText(rp) + ", then slopes to the drain. The " + rp.wall + " ends about " + fmt(r16(rp.rise)) + " higher than the other walls.</p>" + rampOff;
+    if (rp) ramp = "<p><strong>Ramp recommended:</strong> we\u2019ll gently raise the far end to ease the slope near the drain. " + higher + "</p>" + rampOff;
     else if (rpl) {
       var keepW = state.point.ramp; state.point.ramp = true; var after = slopeFaces(rpl.widths, rpl.pRise).max; state.point.ramp = keepW;
-      ramp = '<div class="steep-row"><button type="button" class="btn small" data-ramp="1">Ramp the far end</button><span class="sub">ramps ' + rampText(rpl) + "; steepest side eases to about " + perFtText(after) + "; that wall ends about " + fmt(r16(rpl.rise)) + " higher than the others</span></div>";
+      ramp = '<div class="steep-row"><button type="button" class="btn small" data-ramp="1">Add a ramp</button><span class="sub">gently raises the far end; eases the steepest side to about ' + perFtText(after) + "; that end sits about " + fmt(r16(rpl.rise)) + " higher than the rest</span></div>";
     }
     return '<div class="steep" role="group" aria-labelledby="steephead">' +
       '<strong id="steephead">Steeper than plumbing code allows near the drain.</strong>' +
@@ -2935,7 +2936,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (twoDrains()) rows.push(["Drains", "2"]);
       rows.push(["Perimeter Flat Spot", flatText(), true]);
       var siC = steepInfo();
-      if (t2().ramp) rows.push(["Far-end ramp", "Ramps " + rampText(t2().ramp) + "; that wall ends about " + fmt(r16(t2().ramp.rise)) + " higher than the other walls; no perimeter flat spot along the ramp", true]);
+      if (t2().ramp) rows.push(["Ramp", "Far end gently raised over the last " + fmt(t2().ramp.R) + "; that end sits about " + fmt(r16(t2().ramp.rise)) + " higher than the rest"]);
       if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot) \u2014 " + (siC.acked ? "accepted by customer" : "not accepted")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
@@ -3221,7 +3222,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Drain", drainLine, drainSub, stepIndex("location")) +
             row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
-            (state.drain === "point" && t2().ramp ? row("Far-end ramp", rampText(t2().ramp), "the " + t2().ramp.wall + " ends about " + fmt(r16(t2().ramp.rise)) + " higher than the other walls", stepIndex("location")) : "") +
+            (state.drain === "point" && t2().ramp ? row("Ramp", "Far end gently raised over the last " + fmt(t2().ramp.R), "that end sits about " + fmt(r16(t2().ramp.rise)) + " higher than the rest", stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
             row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
           "</dl>" +
