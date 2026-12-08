@@ -329,6 +329,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       drain1: 4.25,           // drain hole diameter
       drain2: 6.75,           // recessed area around the drain
       zeroPlane: 1.0625,      // standard zero plane height
+      trueSlope: 0.25,        // true slope: rise = longest run / 12 x 1/4. Used instead of the table on small pans (runs under 45",
+                              // where it's less than 15/16") and whenever a drain is within 10" of a wall (red)
       // run = outside of the drain ring to the inside of the flat spot line, longest distance
       table: [
         { maxRun: 57, thickness: 2, rise: 0.9375 },
@@ -484,12 +486,33 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     for (var i = 0; i < n; i++) out.push(flatPer() && typeof S[i] === "number" ? S[i] : base);
     return out;
   }
-  function riseFor(ws) {   // the T2 table row for these flat spot widths (same rule as t2(), without asking flatW)
-    var T = RULES.T2, best = -1;
+  function riseFor(ws) {   // the rise for these flat spot widths (same rule as t2(), without asking flatW)
+    var best = -1;
     slopeRegions(flatLine(ws)).forEach(function (rg) { rg.pts.forEach(function (c) { best = Math.max(best, Math.hypot(c[0] - rg.d.x, c[1] - rg.d.y)); }); });
-    var run = best - drainHalf();
-    for (var i = 0; i < T.table.length; i++) if (run <= T.table[i].maxRun) return T.table[i];
-    return T.table[T.table.length - 1];
+    return riseRule(best - drainHalf());
+  }
+  function tableRow(run) {
+    var T = RULES.T2.table;
+    for (var i = 0; i < T.length; i++) if (run <= T[i].maxRun) return T[i];
+    return T[T.length - 1];
+  }
+  // True slope (run / 12 x 1/4) instead of the T2 table: on small pans (where it's less than the smallest table rise),
+  // and on any pan with something flagged red: a drain closer than the suggested 10" to a wall
+  function trueSlopeWhy(run) {
+    if (run * RULES.T2.trueSlope / 12 < RULES.T2.table[0].rise - 1e-9) return "small pan";
+    if (state.drain === "point" && drainNearWall()) return "drain close to a wall";
+    return "";
+  }
+  function thickFor(rise) {   // the thinnest pan that keeps the drain type's standard zero plane
+    var zp = (RULES[drainModel().code] || RULES.T2).zeroPlane, L = RULES.thicknesses;
+    for (var i = 0; i < L.length; i++) if (L[i] >= RULES.T2.table[0].thickness && L[i] - rise >= zp - 1e-9) return L[i];   // never thinner than the table's 2"
+    return L[L.length - 1];
+  }
+  function riseRule(run) {   // {rise, thickness, why ("" = T2 table), row}
+    var row = tableRow(run), why = trueSlopeWhy(run);
+    if (!why) return { rise: row.rise, thickness: row.thickness, why: "", row: row, run: run };
+    var r = run * RULES.T2.trueSlope / 12;
+    return { rise: r, thickness: thickFor(r), why: why, row: row, run: run };
   }
   function wallName(j) {
     var sd = edgeSide(j);
@@ -923,15 +946,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     slopeRegions(corners).forEach(function (rg) {
       rg.pts.forEach(function (c) { var dd = Math.hypot(c[0] - rg.d.x, c[1] - rg.d.y); if (dd > best) { best = dd; far = c; } });
     });
-    var run = best - r2, row = T.table[0];
-    for (var i = 0; i < T.table.length; i++) { if (run <= T.table[i].maxRun) { row = T.table[i]; break; } }
-    var rp = rampOn(), extra = rp ? rp.rise : 0, std = row.thickness;
-    if (rp) { row = { rise: rp.pRise, thickness: row.thickness, maxRun: row.maxRun }; run = rp.pRun; }
-    if (rp) { std = RULES.thicknesses[RULES.thicknesses.length - 1]; for (var ti = 0; ti < RULES.thicknesses.length; ti++) if (RULES.thicknesses[ti] - row.rise - extra >= (RULES[drainModel().code] || T).zeroPlane - 1e-9) { std = RULES.thicknesses[ti]; break; } }
+    var run = best - r2, rr = riseRule(run), row = { rise: rr.rise }, std = rr.thickness, why = rr.why;
+    var rp = rampOn(), extra = rp ? rp.rise : 0;
+    if (rp) { row = { rise: rp.pRise }; run = rp.pRun; std = thickFor(rp.pRise + extra); why = "ramped pan"; }
     var req = state.point.thickness === "auto" || +state.point.thickness - row.rise - extra < RULES.minZeroPlane - 1e-9 ? std : +state.point.thickness;
     return {
       code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f, flats: flatWidths(), flatLine: corners,
-      stdThickness: std, thickness: req, custom: req !== std, rise: row.rise, ramp: rp, farHeight: row.rise + extra,
+      stdThickness: std, thickness: req, custom: req !== std, rise: row.rise, ramp: rp, trueWhy: why, farHeight: row.rise + extra,
       zeroPlane: req - row.rise - extra, holeDepth: req + T.holeCut, recessDepth: req + T.recessCut,
       pocketDepth: row.rise + extra + RULES.pocketExtra   // thickness - zero plane + 0.1875
     };
@@ -2841,7 +2862,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         return [["Ridge (high line)", "from X " + r3(q[0][0]) + ", Y " + r3(q[0][1]) + " to X " + r3(q[1][0]) + ", Y " + r3(q[1][1]) + " (from the red L)"]]; })()) : []).concat(seatList().length ? [["Seats & benches", seatText()]] : []).concat([
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
-        ["Slope rise", n3(Math.round(t.rise * 10000) / 10000) + "\u2033" + (t.ramp ? " (true slope: " + n3(Math.round(t.run * 1000) / 1000) + "\u2033 run \u00f7 12 \u00d7 " + RULES.ramp.trueSlope + ", ramped pan)" : " (2% nominal)")],
+        ["Slope rise", n3(Math.round(t.rise * 10000) / 10000) + "\u2033" + (t.trueWhy ? " (true slope: " + n3(Math.round(t.run * 1000) / 1000) + "\u2033 run \u00f7 12 \u00d7 " + RULES.T2.trueSlope + ", " + t.trueWhy + ")" : " (T2 table, 2% nominal)")],
       ]).concat(t.ramp ? [["Far-end ramp", "Tilt " + RULES.ramp.tiltDeg + "\u00b0 (" + n3(Math.round(t.ramp.perFt * 10000) / 10000) + "\u2033/ft) along the " + t.ramp.wall + ": ramp line " + n3(t.ramp.R) + "\u2033 from the wall, ramp run " + n3(t.ramp.run) + "\u2033 (" + (t.ramp.flat > 0 ? "from the " + n3(t.ramp.flat) + "\u2033 flat spot requested at the wall" : "no flat spot at the wall or along the side walls") + "), ramp rise " + n3(Math.round(t.ramp.rise * 10000) / 10000) + "\u2033. Pyramid to the ramp line uses the rise above; far wall " + n3(Math.round(t.farHeight * 10000) / 10000) + "\u2033 above the zero plane"]] : []).concat(steepInfo().steep ? [["Steep faces", steepInfo().faces.map(function (f) { return (twoDrains() ? "Drain " + (f.drain + 1) + " " : "") + f.wall + ": " + n3(t.rise) + "\u2033 over " + n3(Math.round(f.run * 1000) / 1000) + "\u2033 = " + (Math.round(f.perFt * 100) / 100) + "\u2033/ft (" + Math.round(f.pct) + "%)"; }).join("; ") + (steepInfo().acked ? " \u2014 customer accepted" : " \u2014 NOT accepted")]] : []).concat([
         ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "")],
       ]).concat(cadDrainRows(t));
@@ -2958,7 +2979,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["flat_spot_line_points_in", formXY(flatLine()).map(function (q, i) { return "FP" + (i + 1) + "(" + n3(Math.round(q[0] * 1000) / 1000) + ", " + n3(Math.round(q[1] * 1000) / 1000) + ")"; }).join(" ")]);
       rows.push(["thickness_in", n3(tt.thickness) + (tt.custom ? " (requested)" : "")]);
       rows.push(["longest_run_in", n3(Math.round(tt.run * 1000) / 1000)]);
-      rows.push(["slope_rise_in", n3(tt.rise)]);
+      rows.push(["slope_rise_in", n3(Math.round(tt.rise * 10000) / 10000)]);
+      rows.push(["slope_method", tt.trueWhy ? "true slope (" + tt.trueWhy + ")" : "T2 table"]);
       var siS = steepInfo();
       rows.push(["steepest_slope_in_per_ft", (Math.round(steepInfo().max * 1000) / 1000).toString()]);
       if (tt.ramp) {
