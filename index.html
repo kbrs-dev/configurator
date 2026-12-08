@@ -688,6 +688,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function rampOn() {
     var rp = rampPlan();
     if (!rp) return null;
+    if (state.point.ramp === false) return null;   // the customer removed it (they can add it back)
     return rampAuto() || (state.point.ramp && steepNoRamp()) ? rp : null;
   }
   function slopeWidths() { var r = rampOn(); return r ? r.widths : flatWidths(); }   // the pyramid's edge: the flat spot line, or the ramp line on that side
@@ -749,40 +750,35 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function rampText(rp) { return "up to the " + rp.wall + " at " + fmt(Math.round(rp.perFt * 16) / 16) + " per foot over the last " + fmt(rp.R); }
   function steepHtml(dragging) {
     var si = steepInfo(), rp = rampOn();
-    if (!si.steep && !rp) return "";
-    var auto = rp && rampAuto(), rampOff = auto ? "" : '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove ramp</button></div>';
+    if (!si.steep && !rp) {
+      var rpl0 = state.point.ramp === false && rampAuto() ? rampPlan() : null;   // removed an automatic ramp: offer it back
+      return rpl0 ? '<div class="steep ok" role="group"><p>Ramp removed.</p><div class="steep-row"><button type="button" class="btn small" data-ramp="1">Add ramp back</button></div></div>' : "";
+    }
+    var rampOff = '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove ramp</button></div>';
     var higher = rp ? "That end will sit approximately " + fmt(r16(rp.rise)) + " higher than the rest." : "";
     if (!si.steep) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
       "<p>With the drain this close to one end, a normal slope gets too steep near the drain. We\u2019ll gently raise the far end so the floor still drains properly. " + higher + "</p>" + rampOff + "</div>";
     var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
-    var li = si.faces.map(function (f) {
-      return "<li>" + (two ? "Drain " + (f.drain + 1) + ", " : "") + (two ? "at" : "At") + " the " + f.wall + ": drops " + fmt(si.rise) + " over " + fmt(f.run) + " \u2014 about <strong>" + perFtText(f.perFt) + "</strong> (" + Math.round(f.pct) + "%)</li>";
-    }).join("");
-    var autoF = !state.point.flatCustom ? "<p>We set the perimeter flat spot to " + fmt(RULES.point.nearWallFlat) + " to ease it a little.</p>" : "";
     var mv = dragging ? null : steepMove(), fix = "";
     if (mv && rp && mv.v > si.max - 0.125) mv = null;   // with the ramp on, only suggest a move that clearly beats it
     if (mv && mv.ok) {
-      var cur = mv.di ? pointPos2() : pointPos(), b1 = mv.di ? "D3" : "D1", b2 = mv.di ? "D4" : "D2", f0 = si.faces[0], wl = /wall|entry/.test(f0.wall) && f0.wall.indexOf("front of") < 0 ? f0.wall : "";
-      var E = panEdges(), wd = function (q) { var m = Infinity; E.forEach(function (e, j) { if (wallName(j) === wl) m = Math.min(m, segDist(q.x, q.y, e.a, e.b)); }); return m; };
-      fix = '<div class="steep-row"><button type="button" class="btn small" data-steepmove>Move ' + (two ? "drain " + (mv.di + 1) : "the drain") + " to " + b1 + " " + fmt(mv.x) + ", " + b2 + " " + fmt(mv.y) + "</button>" +
-        (wl && isFinite(wd(cur)) ? '<span class="sub">about ' + fmt(Math.round(wd(mv) * 4) / 4) + " from the " + wl + " (now " + fmt(wd(cur)) + ")" + (mv.v > RULES.point.maxSlopePerFt + 1e-9 ? "; still about " + perFtText(mv.v) + ", close to the flattest this size gets" : "") + "</span>" : "") + "</div>";
+      var b1 = mv.di ? "D3" : "D1", b2 = mv.di ? "D4" : "D2";
+      fix = '<div class="steep-row"><button type="button" class="btn small" data-steepmove>Move ' + (two ? "drain " + (mv.di + 1) : "the drain") + " to " + b1 + " " + fmt(mv.x) + ", " + b2 + " " + fmt(mv.y) + "</button>" + (mv.v > RULES.point.maxSlopePerFt + 1e-9 ? '<span class="sub">best spot for this size</span>' : "") + "</div>";
     } else if (mv) {
-      fix = two ? "<p>Moving one drain won\u2019t fix it. Move both drains away from the walls and seats, toward the middle of each half, or switch to a linear drain.</p>" : "<p>Moving the drain won\u2019t fix it: no spot in this pan keeps every side under about " + perFtText(steepLimit()) + " (the flattest is about " + perFtText(mv.v) + "). A linear drain is the better fit for this size.</p>";
+      fix = two ? "<p>Move both drains toward the middle of each half.</p>" : "<p>Moving the drain won\u2019t fix this size.</p>";
     }
-    var lin = '<div class="steep-row"><button type="button" class="btn small" data-steeplinear>Switch to a linear drain</button><span class="sub">keeps your shape and size</span></div>';
+    var lin = '<div class="steep-row"><button type="button" class="btn small" data-steeplinear>Switch to a linear drain</button></div>';
     var rpl = rampPlan(), ramp = "";
-    if (rp) ramp = "<p><strong>Ramp recommended:</strong> we\u2019ll gently raise the far end to ease the slope near the drain. " + higher + "</p>" + rampOff;
+    if (rp) ramp = "<p>Ramp added: the far end sits approximately " + fmt(r16(rp.rise)) + " higher.</p>" + rampOff;
     else if (rpl) {
       var keepW = state.point.ramp; state.point.ramp = true; var after = slopeFaces(rpl.widths, rpl.pRise).max; state.point.ramp = keepW;
-      ramp = '<div class="steep-row"><button type="button" class="btn small" data-ramp="1">Add a ramp</button><span class="sub">gently raises the far end; eases the steepest side to about ' + perFtText(after) + "; that end sits approximately " + fmt(r16(rpl.rise)) + " higher than the rest</span></div>";
+      ramp = '<div class="steep-row"><button type="button" class="btn small" data-ramp="1">' + (state.point.ramp === false ? "Add ramp back" : "Add a ramp") + '</button><span class="sub">raises the far end approximately ' + fmt(r16(rpl.rise)) + "</span></div>";
     }
     return '<div class="steep" role="group" aria-labelledby="steephead">' +
-      '<strong id="steephead">Steeper than plumbing code allows near the drain.</strong>' +
-      "<p>Code allows " + fmt(0.25) + " to " + lim + " per foot. The floor drops " + fmt(si.rise) + " to the drain on every side, so the sides closest to the drain get steep" +
-      (centeredSlope() > RULES.point.maxSlopePerFt + 1e-9 ? " (even with the drain centered, this size runs about " + perFtText(centeredSlope()) + ")" : "") + ":</p>" +
-      "<ul>" + li + "</ul>" + autoF +
-      (rp ? ramp + "<p><strong>Or:</strong></p>" + fix + lin : "<p><strong>To fix it:</strong></p>" + fix + ramp + lin) +
-      '<label class="check"><input type="checkbox" id="steepack"' + (si.acked ? " checked" : "") + "> <span>I understand the floor will be steeper than code allows near the drain (up to " + perFtText(si.max) + ") and I accept it.</span></label>" +
+      '<strong id="steephead">Too steep near the drain</strong>' +
+      "<p>Code allows " + fmt(0.25) + "\u2013" + lim + " per foot. This layout reaches about " + perFtText(si.max) + ".</p>" +
+      (rp ? ramp : "") + "<p><strong>Fix it:</strong></p>" + fix + (rp ? "" : ramp) + lin +
+      '<label class="check"><input type="checkbox" id="steepack"' + (si.acked ? " checked" : "") + "> <span>Keep my layout. I accept a floor steeper than code near the drain.</span></label>" +
       "</div>";
   }
   // Which drain measurements fall inside the suggested 10" from a wall: {x: left/right, y: back/front, any}
@@ -1854,8 +1850,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         out.push(accDim(x0, yb + dr + lane, px, yb + dr + lane, fmt(p.x), false, near.x, !!di));
         out.push(accDim(xr + dr + lane, y0, xr + dr + lane, py, fmt(p.y), true, near.y, !!di));
         // D1 / D2 bubbles name the two drain measurements (matching the fields); each sits on its dimension's row, just past the wall end
-        rowBubble([x0, yb + dr + lane], [px, yb + dr + lane], b1, dc);
-        rowBubble([xr + dr + lane, y0], [xr + dr + lane, py], b2, dc);
+        rowBubble([x0, yb + dr + lane], [px, yb + dr + lane], b1, near.x ? "var(--bad)" : dc);   // a bubble turns red with its measurement
+        rowBubble([xr + dr + lane, y0], [xr + dr + lane, py], b2, near.y ? "var(--bad)" : dc);
       }
       // recess (Drain 2) as a light grey disc with a thin outer ring; the drain hole / grate (Drain 1) inside
       var r1 = r * (DM.inner.size / DM.outer.size);
