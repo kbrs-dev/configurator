@@ -307,6 +307,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           outer: { shape: "square", size: 9.25, corner: 1.5 },   // 9.25" square (KBRS); corner radius is a PLACEHOLDER
           inner: { shape: "square", size: 4.875 } }              // 4.875" square opening (KBRS)
       ],
+      // Adding a drain (KBRS cheat sheet): give its body `height` (the drain height, not counting the barrel that screws up or
+      // down to meet the tile) and its `width` and `shape`, and leave out code/outer/inner. setupDrains() then fills in:
+      //   type: T2 under 1 1/8" tall, T3 over (T1: to confirm)
+      //   hole: 4.25"; recess: round drains width + 0.25", square drains side x 1.414 (the diagonal) + 0.25", cut round
+      drainRules: { t2MaxHeight: 1.125, hole: 4.25, recessExtra: 0.25 },
+      incompatible: ["Sioux Chief 825 series"],   // KBRS: these drains do not work with ShowerSlope pans
       grates: [
         { id: "round", name: "Round grate" },
         { id: "square", name: "Square grate" }
@@ -507,6 +513,17 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return NaN;
   }
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  // Fill in a drain's type, hole and recess from its height, width and shape (see RULES.point.drainRules)
+  function setupDrains() {
+    var R = RULES.point.drainRules;
+    RULES.point.models.forEach(function (m) {
+      if (!m.code && m.height) m.code = m.height < R.t2MaxHeight - 1e-9 ? "T2" : "T3";
+      if (!m.inner) m.inner = { shape: "circle", size: R.hole };
+      if (!m.outer && m.width) m.outer = { shape: "circle", size: Math.round(((m.shape === "square" ? m.width * 1.414 : m.width) + R.recessExtra) * 1000) / 1000 };
+      if (!m.cut) m.cut = "recess";
+    });
+  }
+  setupDrains();
   function byId(list, id) { return list.filter(function (o) { return o.id === id; })[0]; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
@@ -3142,6 +3159,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       li.push("Online size limit <code>" + RULES.size.maxArea.toLocaleString() + " sq in</code> (earlier configurator).");
     }
     if (which.indexOf("point") > -1) {
+      li.push("Drain type from the drain height (not the barrel): T2 under <code>1 1/8\u2033</code>, T3 over. Hole <code>4.25\u2033</code>; recess = drain width + <code>0.25\u2033</code> (square drains: side \u00d7 1.414 + 0.25). Not compatible: " + RULES.point.incompatible.join(", ") + ".");
       li.push("Drain outside diameter <code>" + fmt(RULES.point.outerDia) + "</code> (Pan Designer).");
       li.push("Drain edge at least <code>" + fmt(RULES.point.minEdgeToWall) + "</code> from every wall, so the center is at least <code>" + fmt(pointMin()) + "</code> from each wall (placeholder).");
       li.push("Two drains: each drain slopes its own side; the ridge (high line) runs straight across, parallel to the walls, halfway between them. Drain edges at least <code>" + fmt(RULES.point.minDrainGap) + "</code> apart (placeholder).");
