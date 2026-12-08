@@ -2653,7 +2653,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var P = state.point, pos = pointPos();
     $step.innerHTML =
       '<div><h2>Place your drain.</h2><p class="lede">Choose the grate and where the drain sits. Measurements go to the center of the drain.</p></div>' +
-      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to move it.' + (flatPer() && flatEditing ? " Drag a dashed flat spot line to change that side." : "") + ' On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p><div id="steep" class="steepwrap"></div></div>' +
+      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag any drain to move, or enter dimensions.' + (flatPer() && flatEditing ? " Drag a dashed flat spot line to change that side." : "") + "</p>" + '<div id="steep" class="steepwrap"></div></div>' +
         '<div class="fields">' +
           '<div class="field"><label for="model">Drain model</label><div class="inputrow"><select id="model">' + RULES.point.models.map(function (m) {
             return '<option value="' + m.id + '"' + (m.id === drainModel().id ? " selected" : "") + ">" + m.name + "</option>";
@@ -2812,7 +2812,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     lengthOpts.push({ id: "other", name: "Other" });
     $step.innerHTML =
       '<div><h2>Set up your linear drain.</h2><p class="lede">Choose the drain, which wall it runs along, and where it sits on that wall.</p></div>' +
-      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to slide it along the wall. On a computer, select it and use the arrow keys for 1/32″ (Shift for 1″).</p></div>' +
+      '<div class="work"><div>' + planHtml("plan") + '<p class="hint">Drag the drain to slide it along the wall, or enter dimensions.</p></div>' +
         '<div class="fields">' +
           '<div class="group"><span class="label">Drain type</span>' + seg("ltype", RULES.linear.types, L.type) + "</div>" +
           '<div class="group"><span class="label">Runs along</span>' + seg("wall", WALLS.map(function (w) { return { id: w.id, name: w.name, disabled: !wallOk(w.id) }; }), L.wall) + "</div>" +
