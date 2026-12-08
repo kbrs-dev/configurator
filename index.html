@@ -2797,7 +2797,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     bindNum("py", function () { return pointPos().y; }, function (v) { P.centered = false; P.y = v; }, function (v) { return centerCheck(pointPos().x, v); });
     live = function () {
       if (!drag) drawPlan("drain", false);
-      var lay = pointLayoutProblems(), stp = lay.length ? "" : steepHtml(!!drag);
+      var fv0 = document.getElementById("flatval"); if (fv0) fv0.textContent = flatPer() ? flatText() : fmt(flatW());
+      if (drag) return;   // warnings wait until the drain is let go: a box appearing mid-drag shifts the page under the mouse
+      var lay = pointLayoutProblems(), stp = lay.length ? "" : steepHtml(false);
       var tips = drainNear().any && !lay.length && !stp ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
       document.getElementById("alerts").innerHTML = alertsHtml(lay.concat(tips));
       var sb = document.getElementById("steep"); if (sb.innerHTML !== stp) sb.innerHTML = stp;
