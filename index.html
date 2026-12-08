@@ -1505,13 +1505,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (id === "ship") return shipProblems().concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted field."] : []);
     if (id === "drain") return state.drain ? [] : ["Choose a drain."];
     if (id === "size") return sizeProblems().concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted size."] : []);
-    if (id === "location") return (state.drain === "point" ? pointProblems() : linearProblems()).concat(document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted field."] : []);
+    if (id === "location") return (state.drain === "point" ? pointProblems() : linearProblems()).concat(shipProblems(), document.querySelector('#step [aria-invalid="true"]') ? ["Fix the highlighted field."] : []);
     return [];
   }
   function allValid() {
     return ["drain", "size", "location", "ship"].every(function (id) {
       if (id === "size") return !sizeProblems().length;
-      if (id === "location") return !(state.drain === "point" ? pointProblems() : linearProblems()).length;
+      if (id === "location") return !(state.drain === "point" ? pointProblems() : linearProblems()).concat(shipProblems()).length;
       if (id === "ship") return !shipProblems().length;
       return !stepProblems(id).length;
     });
@@ -2049,9 +2049,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
 
     // shipping cut / tiling line
-    if (mode === "ship" || mode === "review" || mode === "form") {
+    if (mode === "ship" || mode === "review" || mode === "form" || mode === "size" || mode === "drain") {
       var pr = production(), cutList = pr.mustSplit ? pr.tileAts : shipCuts();
-      if (cutList.length && (pr.mustSplit ? (mode === "form" && showInternal) || mode === "ship" : true)) cutList.forEach(function (cutAt) {
+      if (cutList.length && (pr.mustSplit ? mode !== "form" || showInternal : true)) cutList.forEach(function (cutAt) {
         var ca = 'stroke="var(--bad)" stroke-width="1.75" stroke-dasharray="8 4"';
         if (pr.axis === "w") out.push('<line x1="' + X(cutAt) + '" y1="' + (y0 - 6 * k) + '" x2="' + X(cutAt) + '" y2="' + (yb + 6 * k) + '" ' + ca + "/>");
         else out.push('<line x1="' + (x0 - 6 * k) + '" y1="' + Y(cutAt) + '" x2="' + (xr + 6 * k) + '" y2="' + Y(cutAt) + '" ' + ca + "/>");
@@ -2757,6 +2757,25 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       return { id: String(v), name: fmt(v), disabled: v === t.stdThickness || v - t.farHeight < DT().minZeroPlane - 1e-9 };   // farHeight includes any ramp
     }));
   }
+  // Drain step: the shipping cut chosen on the size step, shown on the drawing and movable here
+  function shipCutHtml() {
+    var S = state.ship, ax = longAxis(), wallWord = ax === "w" ? "left wall" : "back wall";
+    if (mustSplit()) return '<div class="group"><span class="label">Shipping</span><p class="hint">Made in ' + production().pieces + " even pieces. The red dashed lines show where they join.</p></div>";
+    if (!S.cut) return "";
+    var n = shipPieceCount(), CR = cutRange();
+    if (n > 2) return '<div class="group"><span class="label">Shipping cut</span><p class="hint">Cut into ' + n + " pieces. The red dashed lines show the cuts; we keep them clear of the drain.</p></div>";
+    return '<div class="group"><span class="label">Shipping cut</span>' + seg("dshippos", [{ id: "yes", name: "Recommended", desc: "closest to the middle" }, { id: "no", name: "Set distance" }], S.centered ? "yes" : "no") +
+      '<div id="dshipbox"' + (S.centered ? " hidden" : "") + ">" + numField("dsc", "From " + wallWord, "between " + fmt(CR.lo) + " and " + fmt(CR.hi), shipPos()) + "</div>" +
+      '<p class="hint">The red dashed line shows the cut. It stays clear of the drain.</p></div>';
+  }
+  function bindShipCut(rerender) {
+    var S = state.ship;
+    if (document.querySelector('[data-seg="dshippos"]')) bindSeg("dshippos", function (v) { var c = shipPos(); S.centered = v === "yes"; if (!S.centered) S.pos = snap(c, RULES.precision); rerender(); refreshLive(); });
+    if (document.getElementById("in-dsc")) bindNum("dsc", function () { return shipPos(); }, function (v) { S.centered = false; S.pos = v; }, function (v) {
+      var R = cutRange();
+      return v < R.lo - 1e-9 || v > R.hi + 1e-9 ? "Use " + fmt(R.lo) + " to " + fmt(R.hi) + "." : "";
+    });
+  }
   // Popup asking for a custom drain's numbers
   function openCustom() {
     var c = customDrain(), d = document.getElementById("customdlg");
@@ -2841,11 +2860,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
             '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
             '<p class="hint">We pick the thickness your pan needs. Choose a thicker pan only if your job calls for it.</p></div>' +
-          "</div></details>" +
+          "</div></details>" + shipCutHtml() +
           '<div id="alerts"></div>' +
         "</div></div>";
 
     bindSeg("grate", function (v) { P.grate = v; renderPoint(); refreshLive(); });
+    bindShipCut(renderPoint);
     document.getElementById("model").addEventListener("change", function (e) { P.model = e.target.value; renderPoint(); refreshLive(); if (P.model === "custom") openCustom(); });
     var ce = document.getElementById("customedit"); if (ce) ce.addEventListener("click", openCustom);
     // pencil: switch to a typed width, starting from the current one; it then stays put when the drain moves
@@ -2925,7 +2945,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (drag) return;   // warnings wait until the drain is let go: a box appearing mid-drag shifts the page under the mouse
       var lay = pointLayoutProblems(), stp = lay.length ? "" : steepHtml(false);
       var tips = drainNear().any && !lay.length && !stp ? ["<strong>Important:</strong> Drains under " + fmt(RULES.point.suggestFromWall) + " from any wall will create a steeper slope."] : [];
-      document.getElementById("alerts").innerHTML = alertsHtml(lay.concat(tips));
+      document.getElementById("alerts").innerHTML = alertsHtml(lay.concat(shipProblems(), tips));
       var sb = document.getElementById("steep"); if (sb.innerHTML !== stp) sb.innerHTML = stp;
       var fv = document.getElementById("flatval"); if (fv) fv.textContent = flatPer() ? flatText() : fmt(flatW());
     };
@@ -2974,11 +2994,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             '<div class="subgroup"' + (L.flat.on ? "" : " hidden") + '><div class="checks">' +
               WALLS.filter(function (w) { return w.id !== L.wall; }).map(function (w) {
                 return '<label class="check"><input type="checkbox" data-lflat="' + w.id + '"' + (L.flat.sides[w.id] ? " checked" : "") + "> Along " + w.name.toLowerCase() + "</label>";
-              }).join("") + "</div>" + numField("lfw", "Flat area width", "", L.flat.width) + "</div></div>" +
+              }).join("") + "</div>" + numField("lfw", "Flat area width", "", L.flat.width) + "</div></div>" + shipCutHtml() +
           '<div id="alerts"></div>' +
         "</div></div>";
 
     bindSeg("ltype", function (v) { L.type = v; renderLinear(); refreshLive(); });
+    bindShipCut(renderLinear);
     bindSeg("lflat", function (v) { L.flat.on = v === "yes"; renderLinear(); refreshLive(); });
     $step.querySelectorAll("[data-lflat]").forEach(function (cb) { cb.addEventListener("change", function () { L.flat.sides[cb.dataset.lflat] = cb.checked; refreshLive(); }); });
     bindNum("lfw", function () { return L.flat.width; }, function (v) { L.flat.width = v; }, function (v) { return v <= 0 || v > crossLen(L.wall) / 2 ? "Use a width up to " + fmt(crossLen(L.wall) / 2) + "." : ""; });
@@ -3012,7 +3033,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     });
     live = function () {
       if (!drag) drawPlan("drain", false);
-      document.getElementById("alerts").innerHTML = alertsHtml(linearProblems());
+      document.getElementById("alerts").innerHTML = alertsHtml(linearProblems().concat(shipProblems()));
     };
     drawPlan("drain", false);
     live();
