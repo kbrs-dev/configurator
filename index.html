@@ -342,8 +342,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // near the drain get less steep. The far wall ends higher than the other walls by the ramp's rise.
     ramp: {
       tiltDeg: 1.2,           // Aspire tilt for the ramp: 1.2\u00b0 = 1/4" per foot (in code). 0.9\u00b0 = 3/16", 0.6\u00b0 = 1/8" (both under code)
-      minLineToDrain: 10,     // PLACEHOLDER: the ramp line stays at least this far from the drain center
-      zeroPlane: 1.0625       // zero plane kept when picking the thickness of a ramped pan (KBRS standard; to confirm, could be 9/16")
+      minLineToDrain: 10      // PLACEHOLDER: the ramp line stays at least this far from the drain center
+      // a ramped pan's thickness keeps the drain type's standard zero plane (RULES.T2.zeroPlane; T1/T3 when those drains are added)
     },
     flatSpot: {
       standard: 1,            // perimeter flat spot on custom ShowerSlope point drains
@@ -903,7 +903,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var run = best - r2, row = T.table[0];
     for (var i = 0; i < T.table.length; i++) { if (run <= T.table[i].maxRun) { row = T.table[i]; break; } }
     var rp = rampOn(), extra = rp ? rp.rise : 0, std = row.thickness;
-    if (rp) { std = RULES.thicknesses[RULES.thicknesses.length - 1]; for (var ti = 0; ti < RULES.thicknesses.length; ti++) if (RULES.thicknesses[ti] - row.rise - extra >= RULES.ramp.zeroPlane - 1e-9) { std = RULES.thicknesses[ti]; break; } }
+    if (rp) { std = RULES.thicknesses[RULES.thicknesses.length - 1]; for (var ti = 0; ti < RULES.thicknesses.length; ti++) if (RULES.thicknesses[ti] - row.rise - extra >= (RULES[drainModel().code] || T).zeroPlane - 1e-9) { std = RULES.thicknesses[ti]; break; } }
     var req = state.point.thickness === "auto" || +state.point.thickness - row.rise - extra < RULES.minZeroPlane - 1e-9 ? std : +state.point.thickness;
     return {
       code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f, flats: flatWidths(), flatLine: corners,
