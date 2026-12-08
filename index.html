@@ -426,7 +426,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     },
     blankOversize: 1,         // every base is cut 1" bigger, then trimmed clean (internal only)
     shipping: {
-      recommendOver: 72,      // PLACEHOLDER: suggest a shipping cut when the longest side is over this
+      // PLACEHOLDER until KBRS shipping confirms: the package size past which UPS/FedEx charge the Large Package / Oversize
+      // surcharge. Package = pan + pad on length and width, boxThick deep. Girth = 2 x (width + depth).
+      carrier: { maxLong: 96, maxLengthGirth: 130, pad: 2, boxThick: 6 },
       machine: { short: 85, long: 144 }, // CNC bed (KBRS). Pans can be rotated: fits if short side <= 85 and long side <= 144.
                               // A pan that doesn't fit is TILED in Aspire: two even pieces (moved off center to stay 3" clear of the drain), no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
@@ -1146,14 +1148,83 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           : "split the " + (ax === "w" ? "width" : "depth") + " evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks.") + " No 1/2\u2033 added.";
       if (!sp.fits || !tp.fits) res.note += " A piece still doesn\u2019t fit the machine; needs review.";
     } else if (state.ship.cut) {
-      if (ax === "w") res.blankW += RULES.shipping.cutAllowance; else res.blankD += RULES.shipping.cutAllowance;
-      res.pieces = 2;
-      res.note = "Shipping cut " + fmt(shipPos()) + " from the " + (ax === "w" ? "left" : "back") + " wall. 1/2″ added to the " + (ax === "w" ? "width" : "depth") + " of the drawing.";
+      var cuts = shipCuts(), add = RULES.shipping.cutAllowance * cuts.length;
+      if (ax === "w") res.blankW += add; else res.blankD += add;
+      res.pieces = cuts.length + 1;
+      res.note = (cuts.length > 1 ? "Shipping cuts " : "Shipping cut ") + cuts.map(function (c) { return fmt(c); }).join(", ") + " from the " + (ax === "w" ? "left" : "back") + " wall. " +
+        fmt(add) + " added to the " + (ax === "w" ? "width" : "depth") + " of the drawing (1/2\u2033 per cut)." + (cuts.some(function (c) { return !cutClear(c); }) ? " A cut is close to the drain; needs review." : "");
+    } else if (shipOversize()) {
+      res.note = "Ships in one piece as an OVERSIZED package (over the carrier limit); customer chose not to cut.";
     }
     return res;
   }
-  function shipRecommended() { return Math.max(state.w, state.d) > RULES.shipping.recommendOver; }
-  function shipPos() { var L = state[longAxis()]; return state.ship.centered ? L / 2 : state.ship.pos; }
+  /* ---------- Shipping size: KBRS pays shipping, so keep packages under the carriers' oversize line ---------- */
+  function pkgOver(a, b) {
+    var C = RULES.shipping.carrier, L = Math.max(a, b) + C.pad, S = Math.min(a, b) + C.pad;
+    return L > C.maxLong + 1e-9 || L + 2 * (S + C.boxThick) > C.maxLengthGirth + 1e-9;
+  }
+  function shipOversize() { return !mustSplit() && pkgOver(state.w, state.d); }
+  function shipRecommended() { return shipOversize(); }
+  function shipLen() { return state[longAxis()]; }
+  function maxPiece() {   // longest piece (along the long side) that still ships at a standard size; null if none does
+    var S = state[longAxis() === "w" ? "d" : "w"], L = shipLen();
+    if (!pkgOver(L, S)) return L;
+    for (var q = Math.floor(L * 4) / 4; q >= RULES.shipping.minPiece - 1e-9; q -= 0.25) if (!pkgOver(q, S)) return q;
+    return null;
+  }
+  function evenCuts(n) {   // n pieces: cuts near even spacing, each nudged to clear the drain (null if one can't)
+    var L = shipLen(), half = L / n / 2, out = [];
+    for (var i = 1; i < n; i++) { var c0 = snap(i * L / n, 4), c = nearestClear(c0, c0 - half, c0 + half); if (c === null) return null; out.push(c); }
+    var mp = maxPiece() || L, edges = [0].concat(out, [L]);
+    for (var j = 1; j < edges.length; j++) if (edges[j] - edges[j - 1] > mp + 1e-9 || edges[j] - edges[j - 1] < RULES.shipping.minPiece - 1e-9) return null;
+    return out;
+  }
+  var pieceMemo = { key: null, val: 2 };
+  function shipPieceCount() {   // fewest pieces that each ship at a standard size, with every cut clear of the drain
+    var key = JSON.stringify([state.w, state.d, state.drain, state.point, state.linear, state.shape]);
+    if (pieceMemo.key === key) return pieceMemo.val;
+    var mp = maxPiece(), n = mp ? Math.max(2, Math.ceil(shipLen() / mp - 1e-9)) : 2, val = n;
+    for (var t = n; t <= n + 6; t++) {
+      if (t === 2) { var R = cutRange(); if (nearestClear(snap(shipLen() / 2, 4), R.lo, R.hi) !== null) { val = 2; break; } }
+      else if (evenCuts(t)) { val = t; break; }
+    }
+    pieceMemo = { key: key, val: val };
+    return val;
+  }
+  function cutClear(c) {   // a cut keeps clear of the drain(s)
+    var ax = longAxis();
+    if (state.drain === "point") {
+      var gap = drainHalf() + RULES.shipping.drainClear;
+      return !drainList().some(function (d) { return Math.abs((ax === "w" ? d.x : d.y) - c) < gap - 1e-9; });
+    }
+    if (state.drain === "linear") {
+      var R = linRect(), lo = ax === "w" ? R.x : R.y, hi = lo + (ax === "w" ? R.w : R.h);
+      return !(c > lo - RULES.shipping.drainClear && c < hi + RULES.shipping.drainClear);
+    }
+    return true;
+  }
+  function cutRange() {   // where one cut can go so both pieces ship at a standard size (and are long enough)
+    var L = shipLen(), m = RULES.shipping.minPiece, mp = maxPiece() || L;
+    return { lo: Math.max(m, L - mp), hi: Math.min(L - m, mp) };
+  }
+  function nearestClear(c0, lo, hi) {   // the spot nearest c0 (in 1/4" steps, inside lo..hi) that clears the drain
+    for (var dd = 0; dd <= hi - lo + 1e-9; dd += 0.25) {
+      var a = snap(c0 - dd, 4), b = snap(c0 + dd, 4);
+      if (a >= lo - 1e-9 && a <= hi + 1e-9 && cutClear(a)) return a;
+      if (b >= lo - 1e-9 && b <= hi + 1e-9 && cutClear(b)) return b;
+    }
+    return null;
+  }
+  function recommendedCut() { var R = cutRange(), c = nearestClear(snap(shipLen() / 2, 4), R.lo, R.hi); return c === null ? snap(shipLen() / 2, 4) : c; }
+  function shipPos() { return state.ship.centered ? recommendedCut() : state.ship.pos; }
+  function shipCuts() {   // every shipping cut, from the left / back wall
+    if (!state.ship.cut || mustSplit()) return [];
+    var n = shipPieceCount(), L = shipLen();
+    if (n <= 2) return [shipPos()];
+    var ev = evenCuts(n); if (ev) return ev;
+    var out = []; for (var i = 1; i < n; i++) out.push(snap(i * L / n, 4));   // shouldn't happen: flagged for review in production()
+    return out;
+  }
   /* ---------- Shape geometry ----------
      Every shape is a polygon in inches with the origin at the back-left corner (x to the right, y toward the entry).
      state.w / state.d are always the overall (bounding) width and depth. */
@@ -1380,9 +1451,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return p;
   }
   function shipProblems() {
-    if (!state.ship.cut || production().mustSplit) return [];
-    var p = [], ax = longAxis(), L = state[ax], c = shipPos(), m = RULES.shipping.minPiece;
-    if (c < m - 1e-9 || L - c < m - 1e-9) p.push("Each piece must be at least " + fmt(m) + " long. Keep the cut between " + fmt(m) + " and " + fmt(L - m) + ".");
+    if (!state.ship.cut || production().mustSplit || shipPieceCount() > 2) return [];
+    var p = [], ax = longAxis(), c = shipPos(), R = cutRange();
+    if (c < R.lo - 1e-9 || c > R.hi + 1e-9) p.push("Keep the cut between " + fmt(R.lo) + " and " + fmt(R.hi) + " from the " + (ax === "w" ? "left" : "back") + " wall so each piece ships at a standard size.");
     if (state.drain === "point") {
       var gap = drainHalf() + RULES.shipping.drainClear;
       if (drainList().some(function (d) { return Math.abs((ax === "w" ? d.x : d.y) - c) < gap; }))
@@ -1942,9 +2013,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     // shipping cut / tiling line
     if (mode === "ship" || mode === "review" || mode === "form") {
-      var pr = production(), cutAt = null;
-      if (pr.mustSplit) cutAt = pr.tileAt; else if (state.ship.cut) cutAt = shipPos();
-      if (cutAt !== null && (pr.mustSplit ? (mode === "form" && showInternal) || mode === "ship" : true)) {
+      var pr = production(), cutList = pr.mustSplit ? [pr.tileAt] : shipCuts();
+      if (cutList.length && (pr.mustSplit ? (mode === "form" && showInternal) || mode === "ship" : true)) cutList.forEach(function (cutAt) {
         var ca = 'stroke="var(--bad)" stroke-width="1.75" stroke-dasharray="8 4"';
         if (pr.axis === "w") out.push('<line x1="' + X(cutAt) + '" y1="' + (y0 - 6 * k) + '" x2="' + X(cutAt) + '" y2="' + (yb + 6 * k) + '" ' + ca + "/>");
         else out.push('<line x1="' + (x0 - 6 * k) + '" y1="' + Y(cutAt) + '" x2="' + (xr + 6 * k) + '" y2="' + Y(cutAt) + '" ' + ca + "/>");
@@ -1952,7 +2022,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           var lbl = pr.mustSplit ? "tile line" + (pr.tileMoved ? " " + tileFromL(pr.axis, cutAt).split(" from")[0] : "") : "shipping cut", la = 'font-family="var(--font-mono)" font-size="' + 10 * k + '" fill="var(--bad)" text-anchor="middle"';
           out.push(pr.axis === "w" ? tag(X(cutAt), y0 + 12 * k, lbl, la) : tag(x0 + W / 2, Y(cutAt) - 5 * k, lbl, la));
         }
-      }
+      });
     }
 
     // size editing: drag the sides themselves (they highlight on hover and while dragging)
@@ -2487,6 +2557,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   /* =====================================================================
      STEP 2 · Shape and size
      ===================================================================== */
+  // Size step: a heads-up when the pan is too big to ship at a standard size, with a one-tap cut
+  function shipNoteHtml() {
+    if (!shipOversize() || sizeProblems().length) return "";
+    var n = shipPieceCount();
+    return '<div class="steep ok" role="group"><strong>Large for shipping</strong><p>We recommend cutting this pan into ' + n + " pieces that join on site.</p>" +
+      (state.ship.cut
+        ? '<div class="steep-row"><span class="sub">\u2713 Cut for shipping \u2014 you can place the cut on the shipping step.</span><button type="button" class="btn small" data-shipcut="0">Undo</button></div>'
+        : '<div class="steep-row"><button type="button" class="btn small" data-shipcut="1">Cut for shipping</button></div>') + "</div>";
+  }
   function renderSize() {
     var S = state.shape, fields;
     if (S === "neo") {
@@ -2528,10 +2607,15 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div class="work"><div>' + planHtml("plan") +
         '<p class="hint">' + hint + "</p></div>" +
         '<div class="fields">' + fields +
-          '<div id="alerts"></div>' +
+          '<div id="alerts"></div><div id="shipnote"></div>' +
         "</div></div>";
 
     bindSeg("shape", function (v) { setShape(v); renderSize(); refreshLive(); });
+    document.getElementById("shipnote").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-shipcut]"); if (!b) return;
+      state.ship.cut = b.dataset.shipcut === "1"; if (state.ship.cut) state.ship.centered = true;
+      refreshLive();
+    });
     if (S === "rect" || S === "neo") {
       bindNum("w", function () { return state.w; }, function (v) { state.w = v; if (state.square && S === "rect") { state.d = v; setField("d", v); } if (S === "neo") setField("nf", state.w - neoCut().x); }, sideError);
       bindNum("d", function () { return state.d; }, function (v) { state.d = v; if (state.square && S === "rect") { state.w = v; setField("w", v); } if (S === "neo") setField("ns", state.d - neoCut().y); }, sideError);
@@ -2615,6 +2699,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         if (P[selV]) { setField("vx", P[selV][0]); setField("vy", P[selV][1]); }
       }
       document.getElementById("alerts").innerHTML = alertsHtml(sizeProblems().filter(function (m) { return m.indexOf("Check the") !== 0; }));
+      if (!drag) document.getElementById("shipnote").innerHTML = shipNoteHtml();
     };
     drawPlan("size", false);
     live();
@@ -2924,23 +3009,26 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (pr.mustSplit) {
       body = '<div class="alert">Pans this size are made and shipped in two pieces. KBRS decides where the pieces join and shows it on your drawing for approval.</div>';
     } else {
-      body = (shipRecommended() ? '<div class="alert"><strong>Shipping cut recommended.</strong> Pans with a side over ' + fmt(RULES.shipping.recommendOver) + " are easier to ship and carry in two pieces.</div>" : "") +
-        '<div class="group">' + seg("shipcut", [{ id: "no", name: "Ship in one piece" }, { id: "yes", name: "Add a shipping cut", desc: "We cut the base in two; you join it on site" }], S.cut ? "yes" : "no") + "</div>" +
+      var nP = shipPieceCount(), CR = cutRange();
+      body = (shipRecommended() && !S.cut ? '<div class="alert"><strong>Large for shipping.</strong> We recommend cutting it into ' + nP + " pieces that join on site.</div>" : "") +
+        '<div class="group">' + seg("shipcut", [{ id: "no", name: "Ship in one piece" }, { id: "yes", name: "Cut for shipping", desc: nP > 2 ? "We cut it into " + nP + " pieces; you join them on site" : "We cut the base in two; you join it on site" }], S.cut ? "yes" : "no") + "</div>" +
         '<div class="subgroup"' + (S.cut ? "" : " hidden") + ">" +
-          '<div class="group"><span class="label">Where should we cut?</span>' + seg("shippos", [{ id: "yes", name: "Middle of the pan" }, { id: "no", name: "Set distance" }], S.centered ? "yes" : "no") + "</div>" +
-          '<div id="shipposbox"' + (S.centered ? " hidden" : "") + ">" + numField("sc", "From " + wallWord, "to the cut", shipPos()) + "</div>" +
-          '<p class="hint">The cut runs ' + (ax === "w" ? "front to back" : "side to side") + ", across the longer side of the pan. It can\u2019t go through the drain.</p>" +
+          (nP > 2
+            ? '<p class="hint">At this size it ships in ' + nP + " pieces. We place the cuts to clear the drain.</p>"
+            : '<div class="group"><span class="label">Where should we cut?</span>' + seg("shippos", [{ id: "yes", name: "Recommended", desc: "closest to the middle" }, { id: "no", name: "Set distance" }], S.centered ? "yes" : "no") + "</div>" +
+              '<div id="shipposbox"' + (S.centered ? " hidden" : "") + ">" + numField("sc", "From " + wallWord, "between " + fmt(CR.lo) + " and " + fmt(CR.hi), shipPos()) + "</div>" +
+              '<p class="hint">The cut runs ' + (ax === "w" ? "front to back" : "side to side") + " and can\u2019t go through the drain.</p>") +
         "</div>";
     }
     $step.innerHTML =
-      '<div><h2>How should it ship?</h2><p class="lede">Large pans can be cut into two pieces so they\u2019re easier to ship and carry in.</p></div>' +
+      '<div><h2>How should it ship?</h2><p class="lede">Large pans can be cut into pieces so they\u2019re easier to ship and carry in.</p></div>' +
       '<div class="work"><div>' + planHtml("plan") + "</div>" +
         '<div class="fields">' + body + '<div id="alerts"></div></div></div>';
     bindSeg("shipcut", function (v) { S.cut = v === "yes"; renderShip(); refreshLive(); });
     bindSeg("shippos", function (v) { var c = shipPos(); S.centered = v === "yes"; if (!S.centered) S.pos = snap(c, RULES.precision); renderShip(); refreshLive(); });
     bindNum("sc", function () { return shipPos(); }, function (v) { S.centered = false; S.pos = v; }, function (v) {
-      var L = state[ax], m = RULES.shipping.minPiece;
-      return v < m || v > L - m ? "Use " + fmt(m) + " to " + fmt(L - m) + "." : "";
+      var R = cutRange();
+      return v < R.lo - 1e-9 || v > R.hi + 1e-9 ? "Use " + fmt(R.lo) + " to " + fmt(R.hi) + "." : "";
     });
     live = function () { drawPlan("ship", false); document.getElementById("alerts").innerHTML = alertsHtml(shipProblems()); };
     live();
@@ -2970,7 +3058,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["Drain", fmt(L.length) + " " + byId(RULES.linear.types, L.type).name.toLowerCase()]);
       if (L.flat.on && flatSidesText()) rows.push(["Flat spot", fmt(L.flat.width) + " along " + flatSidesText(), true]);
     }
-    if (state.ship.cut && !production().mustSplit) rows.push(["Cut for shipping", "Yes, " + fmt(shipPos()) + " from the " + (longAxis() === "w" ? "left" : "back"), true]);
+    if (state.ship.cut && !production().mustSplit && shipCuts().length > 1) rows.push(["Cut for shipping", "Yes, " + (shipCuts().length + 1) + " pieces"]);
+    else if (state.ship.cut && !production().mustSplit) rows.push(["Cut for shipping", "Yes, " + fmt(shipPos()) + " from the " + (longAxis() === "w" ? "left" : "back"), true]);
     return rows;
   }
   function flatSidesText() {
@@ -3059,11 +3148,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"], ["Shape", "Shape the material boundary"]];
       if (state.shape === "neo") rows.push(["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]);
     }
-    rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033" + (state.ship.cut && !pr.mustSplit ? " (+ " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut)" : "")]);
+    rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033" + (state.ship.cut && !pr.mustSplit ? " (+ " + n3(RULES.shipping.cutAllowance * shipCuts().length) + "\u2033 for " + (shipCuts().length > 1 ? shipCuts().length + " shipping cuts" : "the shipping cut") + ")" : "")]);
     if (pr.mustSplit && pr.pieceSizes) {
       var pz = function (q) { return n3(Math.round(q[0] * 1000) / 1000) + "\u2033 \u00d7 " + n3(Math.round(q[1] * 1000) / 1000) + "\u2033"; };
       rows.push(["Tile Required", "2 Pieces \u2014 " + pr.pieceSizes.map(pz).join(" and ") + (pr.tileMoved ? " (tile line at " + tileFromL(pr.axis, pr.tileAt) + ")" : "") + (/needs review/.test(pr.note || "") ? " \u2014 a piece still doesn\u2019t fit the machine; needs review" : "")]);
     } else if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
+    else if (pr.note) rows.push(["Shipping", pr.note]);
     var hd = state.drain === "point" ? '<div class="form-drawing wide"><svg id="intplan" viewBox="0 0 400 300" role="img" aria-label="Internal drawing with heights"></svg></div>' +
       '<p class="hint">Heights above the drain (zero plane ' + n3(Math.round(t2().zeroPlane * 10000) / 10000) + '\u2033).' + (t2().ramp ? " Blue: the far wall, raised by the ramp; \u0394 = rise from the ramp line to that wall." : " The perimeter is level.") + "</p>" : "";
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' + hd +
@@ -3217,7 +3307,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (state.drain === "linear") rows.push(["flat_areas", state.linear.flat.on && flatSidesText() ? n3(state.linear.flat.width) + " along " + flatSidesText() : "none"]);
     var prd = production();
-    rows.push(["shipping", prd.mustSplit ? "two pieces (tiled in Aspire)" : state.ship.cut ? "shipping cut at " + n3(shipPos()) + " from " + (prd.axis === "w" ? "left" : "back") : "one piece"]);
+    rows.push(["shipping", prd.mustSplit ? "two pieces (tiled in Aspire)" : state.ship.cut ? (shipCuts().length > 1 ? "shipping cuts at " : "shipping cut at ") + shipCuts().map(n3).join(", ") + " from " + (prd.axis === "w" ? "left" : "back") : "one piece"]);
+    rows.push(["ship_oversize_one_piece", shipOversize() ? (state.ship.cut ? "yes (cut for shipping)" : "yes (shipping oversized)") : "no"]);
     rows.push(["blank_size_in", n3(prd.blankW) + " x " + n3(prd.blankD)]);
     rows.push(["job_name", state.job || ""]);
     rows.push(["notes", state.notes || ""]);
@@ -3249,7 +3340,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
             (state.drain === "point" && t2().ramp ? row("Ramp", "Far end gently raised " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot over the last " + fmt(t2().ramp.R), "that end sits approximately " + fmt(r16(t2().ramp.rise)) + " higher than the rest", stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
-            row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
+            row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall")) : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
           '<div class="field"><label for="job">Job name or PO <span class="sub">optional</span></label><input type="text" id="job" maxlength="80" value="' + esc(state.job) + '"></div>' +
@@ -3292,7 +3383,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       li.push("Drain types: flanged and keyhole (from the Pan Designer notes).");
     }
     if (which.indexOf("ship") > -1) {
-      li.push("Shipping cut suggested when a side is over <code>" + fmt(RULES.shipping.recommendOver) + "</code> (placeholder).");
+      var C = RULES.shipping.carrier;
+      li.push("Oversized package when the boxed pan (+<code>" + C.pad + "\u2033</code> each way, <code>" + C.boxThick + "\u2033</code> deep) is over <code>" + C.maxLong + "\u2033</code> long or <code>" + C.maxLengthGirth + "\u2033</code> length + girth (placeholder: UPS/FedEx Large Package, confirm with shipping). Then a cut is recommended; each piece must ship under the limit, and very long pans get more pieces.");
       li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces; the tile line moves off center to stay " + RULES.shipping.tileDrainClear + "\u2033 from the drain edge), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain edge (minimum piece is a placeholder).");
     }
