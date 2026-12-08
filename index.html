@@ -993,8 +993,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f, flats: flatWidths(), flatLine: corners,
       stdThickness: std, thickness: req, custom: req !== std, rise: row.rise, ramp: rp, trueWhy: why, farHeight: row.rise + extra,
       tooThick: req - row.rise - extra < T.minZeroPlane - 1e-9, pastTable: rp || why ? false : run > T.table[T.table.length - 1].maxRun,
-      zeroPlane: req - row.rise - extra, holeDepth: req + T.holeCut, recessDepth: req + T.recessCut,
-      pocketDepth: row.rise + extra + RULES.pocketExtra   // thickness - zero plane + 0.1875
+      // the zero plane stays at the drain type's standard; any extra material above the highest point is machined off the top.
+      // A thinner pan by request can lower it (down to minZeroPlane). Cut depths stay measured from the top of the blank.
+      zeroPlane: Math.min(T.zeroPlane, req - row.rise - extra), surfaceDown: Math.max(0, req - row.rise - extra - T.zeroPlane),
+      holeDepth: req + T.holeCut, recessDepth: req + T.recessCut,
+      pocketDepth: req - Math.min(T.zeroPlane, req - row.rise - extra) + RULES.pocketExtra   // thickness - zero plane + 0.1875
     };
   }
   function n3(v) { return (Math.round(v * 10000) / 10000).toString(); }
@@ -2906,6 +2909,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       ]).concat(t.ramp ? [["Far-end ramp", "Tilt " + RULES.ramp.tiltDeg + "\u00b0 (" + n3(Math.round(t.ramp.perFt * 10000) / 10000) + "\u2033/ft) along the " + t.ramp.wall + ": ramp line " + n3(t.ramp.R) + "\u2033 from the wall, ramp run " + n3(t.ramp.run) + "\u2033 (" + (t.ramp.flat > 0 ? "from the " + n3(t.ramp.flat) + "\u2033 flat spot requested at the wall" : "no flat spot at the wall or along the side walls") + "), ramp rise " + n3(Math.round(t.ramp.rise * 10000) / 10000) + "\u2033. Pyramid to the ramp line uses the rise above; far wall " + n3(Math.round(t.farHeight * 10000) / 10000) + "\u2033 above the zero plane"]] : []).concat(steepInfo().steep ? [["Steep faces", steepInfo().faces.map(function (f) { return (twoDrains() ? "Drain " + (f.drain + 1) + " " : "") + f.wall + ": " + n3(t.rise) + "\u2033 over " + n3(Math.round(f.run * 1000) / 1000) + "\u2033 = " + (Math.round(f.perFt * 100) / 100) + "\u2033/ft (" + Math.round(f.pct) + "%)"; }).join("; ") + (steepInfo().acked ? " \u2014 customer accepted" : " \u2014 NOT accepted")]] : []).concat([
         ["Zero plane height", n3(Math.round(t.zeroPlane * 10000) / 10000) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "") +
           (t.tooThick ? " \u2014 NEEDS REVIEW: under the " + t.code + " minimum " + n3(T.minZeroPlane) + "\u2033; no " + t.code + " thickness covers this slope" : "") +
+          (t.surfaceDown > 1e-4 ? " (standard " + t.code + "; machine the top down " + n3(Math.round(t.surfaceDown * 10000) / 10000) + "\u2033 so the highest point is " + n3(Math.round((t.thickness - t.surfaceDown) * 10000) / 10000) + "\u2033 off the bottom)" : "") +
           (t.pastTable ? " \u2014 NEEDS REVIEW: run is past the " + t.code + " table (" + T.table[T.table.length - 1].maxRun + "\u2033); used its last row" : "")],
       ]).concat(cadDrainRows(t));
     } else {
@@ -3036,7 +3040,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         rows.push(["steep_faces", siS.faces.map(function (f) { return (twoDrains() ? "drain" + (f.drain + 1) + " " : "") + f.wall + " run " + n3(Math.round(f.run * 1000) / 1000) + " = " + (Math.round(f.perFt * 100) / 100) + "/ft"; }).join("; ")]);
         rows.push(["steep_slope_accepted", siS.acked ? "yes" : "no"]);
       }
-      rows.push(["zero_plane_in", n3(tt.zeroPlane)]);
+      rows.push(["zero_plane_in", n3(Math.round(tt.zeroPlane * 10000) / 10000)]);
+      rows.push(["top_surface_down_in", n3(Math.round(tt.surfaceDown * 10000) / 10000)]);
       rows.push(["drain1_hole_cut_depth_in", n3(tt.holeDepth)]);
       rows.push(["drain2_recess_cut_depth_in", n3(tt.recessDepth)]);
       rows.push(["drain_center_from_left_in", fmt(p.x)]);
