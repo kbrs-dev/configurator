@@ -330,7 +330,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       drain2: 6.75,           // recessed area around the drain
       zeroPlane: 1.0625,      // standard zero plane height
       trueSlope: 0.25,        // true slope: rise = longest run / 12 x 1/4. Used instead of the table on small pans (runs under 45",
-                              // where it's less than 15/16") and whenever a drain is within 10" of a wall (red)
+                              // where it's less than 15/16") and when a drain is within 10" of a wall (red) if true slope is the lower of the two
       // run = outside of the drain ring to the inside of the flat spot line, longest distance
       table: [
         { maxRun: 57, thickness: 2, rise: 0.9375 },
@@ -512,6 +512,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var row = tableRow(run), why = trueSlopeWhy(run);
     if (!why) return { rise: row.rise, thickness: row.thickness, why: "", row: row, run: run };
     var r = run * RULES.T2.trueSlope / 12;
+    if (r >= row.rise - 1e-9) return { rise: row.rise, thickness: row.thickness, why: "", row: row, run: run };   // red drains: whichever is lower
     return { rise: r, thickness: thickFor(r), why: why, row: row, run: run };
   }
   function wallName(j) {
