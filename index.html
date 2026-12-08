@@ -363,6 +363,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       drain2: 6.75,           // recessed area around the drain
       zeroPlane: 1.0625,      // standard zero plane height
       minThickness: 2,        // base height; 1.5" only when the customer requests it (Special requests)
+      fullHeight: true,       // KBRS: keep the perimeter at the full pan thickness when possible. On a true-slope pan the zero plane
+                              // rises instead, and the recess cut moves with it so the recess stays its normal depth below the drain
       trueSlope: 0.25,        // true slope: rise = longest run / 12 x 1/4. Used instead of the table on small pans (runs under 45",
                               // where it's less than 15/16") and when a drain is within 10" of a wall (red) if true slope is the lower of the two
       // run = outside of the drain ring to the inside of the flat spot line, longest distance
@@ -989,18 +991,28 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var rp = rampOn(), extra = rp ? rp.rise : 0;
     if (rp) { row = { rise: rp.pRise }; run = rp.pRun; std = thickFor(rp.pRise + extra); why = "ramped pan"; }
     var req = state.point.thickness === "auto" || +state.point.thickness - row.rise - extra < T.minZeroPlane - 1e-9 ? std : +state.point.thickness;
+    var zp = T.fullHeight ? req - row.rise - extra : Math.min(T.zeroPlane, req - row.rise - extra);
     return {
       code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f, flats: flatWidths(), flatLine: corners,
       stdThickness: std, thickness: req, custom: req !== std, rise: row.rise, ramp: rp, trueWhy: why, farHeight: row.rise + extra,
       tooThick: req - row.rise - extra < T.minZeroPlane - 1e-9, pastTable: rp || why ? false : run > T.table[T.table.length - 1].maxRun,
-      // the zero plane stays at the drain type's standard; any extra material above the highest point is machined off the top.
-      // A thinner pan by request can lower it (down to minZeroPlane). Cut depths stay measured from the top of the blank.
-      zeroPlane: Math.min(T.zeroPlane, req - row.rise - extra), surfaceDown: Math.max(0, req - row.rise - extra - T.zeroPlane),
-      holeDepth: req + T.holeCut, recessDepth: req + T.recessCut,
-      pocketDepth: req - Math.min(T.zeroPlane, req - row.rise - extra) + RULES.pocketExtra   // thickness - zero plane + 0.1875
+      // Full-height types (T2): the perimeter stays at the pan thickness and the zero plane is whatever is left under the drain.
+      // Other types: the zero plane stays at the standard and any extra is machined off the top. A thinner pan by request
+      // lowers the zero plane either way (down to minZeroPlane). Cut depths are measured from the top of the blank.
+      zeroPlane: zp, surfaceDown: req - row.rise - extra - zp, finishedHeight: zp + row.rise + extra, wallHeight: zp + row.rise,
+      holeDepth: req + T.holeCut,
+      recessDepth: Math.min(req + T.recessCut, req - zp + T.zeroPlane + T.recessCut),   // the recess stays its usual depth below the drain (never deeper into the blank than usual)
+      pocketDepth: req - zp + RULES.pocketExtra   // thickness - zero plane + 0.1875
     };
   }
   function n3(v) { return (Math.round(v * 10000) / 10000).toString(); }
+  function n4(v) { return n3(v) + "\u2033"; }
+  // "2″ at the walls" or, with a ramp, "1 7/16″ at the walls, 2″ at the left wall" (f formats the numbers)
+  function finishedText(t, f) {
+    var w = f(t.wallHeight);
+    return t.ramp ? w + " at the walls, " + f(t.finishedHeight) + " at the " + t.ramp.wall : w + " at the walls";
+  }
+  function fmtDec(v) { return fmt(v) + " (" + (Math.round(v * 100) / 100) + ")"; }
 
   /* ---------- Shipping / machine (internal) ---------- */
   function longAxis() { return state.w >= state.d ? "w" : "d"; }   // a shipping cut splits the long side
@@ -2831,6 +2843,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot) \u2014 " + (siC.acked ? "accepted by customer" : "not accepted")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
+      rows.push(["Finished height", finishedText(t2(), fmtDec), true]);
     } else if (state.drain === "linear") {
       var L = state.linear;
       rows.push(["Drain", fmt(L.length) + " " + byId(RULES.linear.types, L.type).name.toLowerCase()]);
@@ -2888,7 +2901,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     ].map(function (r) { if (twoDrains()) r[1] += " (both drains)"; return r; });
     return [
       ["Drain 1 \u00b7 hole " + sz(M.inner), "cut depth " + n3(t.holeDepth) + "\u2033"],
-      ["Drain 2 \u00b7 recess " + sz(M.outer), "cut depth " + n3(t.recessDepth) + "\u2033"]
+      ["Drain 2 \u00b7 recess " + sz(M.outer), "cut depth " + n3(Math.round(t.recessDepth * 10000) / 10000) + "\u2033" + (t.zeroPlane > DT().zeroPlane + 1e-4 ? " (adjusted for the higher zero plane)" : "")]
     ].map(function (r) { if (twoDrains()) r[1] += " (both drains)"; return r; });
   }
   function internalHtml() {
@@ -2905,15 +2918,18 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         return [["Ridge (high line)", "from X " + r3(q[0][0]) + ", Y " + r3(q[0][1]) + " to X " + r3(q[1][0]) + ", Y " + r3(q[1][1]) + " (from the red L)"]]; })()) : []).concat(seatList().length ? [["Seats & benches", seatText()]] : []).concat([
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
+        ["Finished height", finishedText(t, n4) ],
+        ["Shape", t.ramp || t.surfaceDown > 1e-4 ? "Shape the material boundary" + (t.surfaceDown > 1e-4 ? ", model " + n4(t.surfaceDown) + " below the top of the material" : "") : "Shape the selected sloped area"],
         ["Slope rise", n3(Math.round(t.rise * 10000) / 10000) + "\u2033" + (t.trueWhy ? " (true slope: " + n3(Math.round(t.run * 1000) / 1000) + "\u2033 run \u00f7 12 \u00d7 " + DT().trueSlope + ", " + t.trueWhy + ")" : " (" + t.code + " table, 2% nominal)")],
       ]).concat(t.ramp ? [["Far-end ramp", "Tilt " + RULES.ramp.tiltDeg + "\u00b0 (" + n3(Math.round(t.ramp.perFt * 10000) / 10000) + "\u2033/ft) along the " + t.ramp.wall + ": ramp line " + n3(t.ramp.R) + "\u2033 from the wall, ramp run " + n3(t.ramp.run) + "\u2033 (" + (t.ramp.flat > 0 ? "from the " + n3(t.ramp.flat) + "\u2033 flat spot requested at the wall" : "no flat spot at the wall or along the side walls") + "), ramp rise " + n3(Math.round(t.ramp.rise * 10000) / 10000) + "\u2033. Pyramid to the ramp line uses the rise above; far wall " + n3(Math.round(t.farHeight * 10000) / 10000) + "\u2033 above the zero plane"]] : []).concat(steepInfo().steep ? [["Steep faces", steepInfo().faces.map(function (f) { return (twoDrains() ? "Drain " + (f.drain + 1) + " " : "") + f.wall + ": " + n3(t.rise) + "\u2033 over " + n3(Math.round(f.run * 1000) / 1000) + "\u2033 = " + (Math.round(f.perFt * 100) / 100) + "\u2033/ft (" + Math.round(f.pct) + "%)"; }).join("; ") + (steepInfo().acked ? " \u2014 customer accepted" : " \u2014 NOT accepted")]] : []).concat([
         ["Zero plane height", n3(Math.round(t.zeroPlane * 10000) / 10000) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "") +
           (t.tooThick ? " \u2014 NEEDS REVIEW: under the " + t.code + " minimum " + n3(T.minZeroPlane) + "\u2033; no " + t.code + " thickness covers this slope" : "") +
+          (t.zeroPlane > T.zeroPlane + 1e-4 ? " (above the " + n3(T.zeroPlane) + "\u2033 standard so the perimeter stays the full " + n3(t.thickness) + "\u2033; recess cut adjusted to match)" : "") +
           (t.surfaceDown > 1e-4 ? " (standard " + t.code + "; machine the top down " + n3(Math.round(t.surfaceDown * 10000) / 10000) + "\u2033 so the highest point is " + n3(Math.round((t.thickness - t.surfaceDown) * 10000) / 10000) + "\u2033 off the bottom)" : "") +
           (t.pastTable ? " \u2014 NEEDS REVIEW: run is past the " + t.code + " table (" + T.table[T.table.length - 1].maxRun + "\u2033); used its last row" : "")],
       ]).concat(cadDrainRows(t));
     } else {
-      rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"]];
+      rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"], ["Shape", "Shape the material boundary"]];
       if (state.shape === "neo") rows.push(["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]);
     }
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033" + (state.ship.cut && !pr.mustSplit ? " (+ " + RULES.shipping.cutAllowance + "\u2033 for the shipping cut)" : "")]);
@@ -3042,6 +3058,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
       rows.push(["zero_plane_in", n3(Math.round(tt.zeroPlane * 10000) / 10000)]);
       rows.push(["top_surface_down_in", n3(Math.round(tt.surfaceDown * 10000) / 10000)]);
+      rows.push(["finished_height_walls_in", n3(Math.round(tt.wallHeight * 10000) / 10000)]);
+      if (tt.ramp) rows.push(["finished_height_far_wall_in", n3(Math.round(tt.finishedHeight * 10000) / 10000)]);
       rows.push(["drain1_hole_cut_depth_in", n3(tt.holeDepth)]);
       rows.push(["drain2_recess_cut_depth_in", n3(tt.recessDepth)]);
       rows.push(["drain_center_from_left_in", fmt(p.x)]);
