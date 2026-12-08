@@ -730,8 +730,33 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     };
     refine(best || flat);
     if (best) refine(best);
+    // With a ramp, the drain often only has to move a little. Walk from where they put it toward that spot (straight, along
+    // one direction, or along the other) and stop at the first point that passes, so the drain stays close to what they asked for.
+    var nudge = null, T = best || flat;
+    if (T && !di && !twoDrains() && P.ramp !== false && state.shape === "rect") {
+      var keepRamp = P.ramp;
+      var at = function (x, y) {
+        var v0 = test(x, y); if (v0 === Infinity) return { v: Infinity };
+        P.ramp = true; var rpv = rampPlan(), v1 = rpv ? slopeFacesRaw(rpv.widths, rpv.pRise).max : Infinity; P.ramp = keepRamp;
+        return { v: Math.min(v0, v1), ramp: v1 < v0 };
+      };
+      [[T.x, T.y], [T.x, cur.y], [cur.x, T.y]].forEach(function (tg) {
+        var pt = function (t) { return [snap(cur.x + (tg[0] - cur.x) * t, 4), snap(cur.y + (tg[1] - cur.y) * t, 4)]; };
+        var e1 = pt(1), r1 = at(e1[0], e1[1]);
+        if (tooSteep(r1.v)) return;
+        var lo = 0, hi = 1;
+        for (var it = 0; it < 12; it++) { var mid = (lo + hi) / 2, q = pt(mid), r = at(q[0], q[1]); if (tooSteep(r.v)) lo = mid; else hi = mid; }
+        var f = pt(hi), rf = at(f[0], f[1]);
+        if (tooSteep(rf.v)) { f = e1; rf = r1; }
+        var dd = Math.hypot(f[0] - cur.x, f[1] - cur.y);
+        if (!nudge || dd < nudge.dd - 1e-9) nudge = { x: f[0], y: f[1], dd: dd, v: rf.v, ramp: rf.ramp };
+      });
+      P.ramp = keepRamp;
+    }
     P.centered = keep.centered; P.x = keep.x; P.y = keep.y; P.x2 = keep.x2; P.y2 = keep.y2;
-    var pick = best || flat, val = pick ? { x: pick.x, y: pick.y, di: di, ok: !!best, v: pick.v } : null;
+    // a ramp the customer didn't have is only worth it when it keeps the drain clearly (2") closer to where they put it
+    if (nudge && (!best || nudge.dd < best.dd - (nudge.ramp && !rampOn() ? 2 : 1e-9))) best = nudge;
+    var pick = best || flat, val = pick ? { x: pick.x, y: pick.y, di: di, ok: !!best, v: pick.v, ramp: !!pick.ramp } : null;
     moveMemo = { key: key, val: val };
     return val;
   }
@@ -760,10 +785,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       "<p>With the drain this close to one end, a normal slope gets too steep near the drain. We\u2019ll gently raise the far end so the floor still drains properly. " + higher + "</p>" + rampOff + "</div>";
     var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
     var mv = dragging ? null : steepMove(), fix = "";
-    if (mv && rp && mv.v > si.max - 0.125) mv = null;   // with the ramp on, only suggest a move that clearly beats it
+    if (mv && rp && !mv.ramp && mv.v > si.max - 0.125) mv = null;   // with the ramp on, only suggest a move that clearly beats it
     if (mv && mv.ok) {
       var b1 = mv.di ? "D3" : "D1", b2 = mv.di ? "D4" : "D2";
-      fix = '<div class="steep-row"><button type="button" class="btn small" data-steepmove>Move ' + (two ? "drain " + (mv.di + 1) : "the drain") + " to " + b1 + " " + fmt(mv.x) + ", " + b2 + " " + fmt(mv.y) + "</button>" + (mv.v > RULES.point.maxSlopePerFt + 1e-9 ? '<span class="sub">best spot for this size</span>' : "") + "</div>";
+      fix = '<div class="steep-row"><button type="button" class="btn small" data-steepmove>Move ' + (two ? "drain " + (mv.di + 1) : "the drain") + " to " + b1 + " " + fmt(mv.x) + ", " + b2 + " " + fmt(mv.y) + "</button>" + '<span class="sub">recommended</span>' + "</div>";
     } else if (mv) {
       fix = two ? "<p>Move both drains toward the middle of each half.</p>" : "<p>Moving the drain won\u2019t fix this size.</p>";
     }
@@ -2787,6 +2812,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         var mv = steepMove(); if (!mv || !mv.ok) return;
         P.centered = false;
         if (mv.di) { P.x2 = mv.x; P.y2 = mv.y; } else { P.x = mv.x; P.y = mv.y; }
+        if (mv.ramp) P.ramp = true;   // the suggested spot counts on the ramp, so keep it on
         renderPoint(); refreshLive();
       }
     });
