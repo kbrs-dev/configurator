@@ -751,7 +751,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var si = steepInfo(), rp = rampOn();
     if (!si.steep && !rp) return "";
     var auto = rp && rampAuto(), rampOff = auto ? "" : '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove ramp</button></div>';
-    var higher = rp ? "That end will sit about " + fmt(r16(rp.rise)) + " higher than the rest." : "";
+    var higher = rp ? "That end will sit approximately " + fmt(r16(rp.rise)) + " higher than the rest." : "";
     if (!si.steep) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
       "<p>With the drain this close to one end, a normal slope gets too steep near the drain. We\u2019ll gently raise the far end so the floor still drains properly. " + higher + "</p>" + rampOff + "</div>";
     var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
@@ -774,7 +774,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (rp) ramp = "<p><strong>Ramp recommended:</strong> we\u2019ll gently raise the far end to ease the slope near the drain. " + higher + "</p>" + rampOff;
     else if (rpl) {
       var keepW = state.point.ramp; state.point.ramp = true; var after = slopeFaces(rpl.widths, rpl.pRise).max; state.point.ramp = keepW;
-      ramp = '<div class="steep-row"><button type="button" class="btn small" data-ramp="1">Add a ramp</button><span class="sub">gently raises the far end; eases the steepest side to about ' + perFtText(after) + "; that end sits about " + fmt(r16(rpl.rise)) + " higher than the rest</span></div>";
+      ramp = '<div class="steep-row"><button type="button" class="btn small" data-ramp="1">Add a ramp</button><span class="sub">gently raises the far end; eases the steepest side to about ' + perFtText(after) + "; that end sits approximately " + fmt(r16(rpl.rise)) + " higher than the rest</span></div>";
     }
     return '<div class="steep" role="group" aria-labelledby="steephead">' +
       '<strong id="steephead">Steeper than plumbing code allows near the drain.</strong>' +
@@ -1752,7 +1752,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           '<path d="M' + X(ar1[0]) + " " + Y(ar1[1]) + " L" + (X(ar1[0]) - ux * hd - uy * hd * 0.7) + " " + (Y(ar1[1]) - uy * hd + ux * hd * 0.7) + " L" + (X(ar1[0]) - ux * hd + uy * hd * 0.7) + " " + (Y(ar1[1]) - uy * hd - ux * hd * 0.7) + 'Z" fill="var(--accent)"/>');
       }
       var mc = at2(nR / 2, (rampVisF + RAMP.R) / 2), vertR = Math.abs(RE.d[1]) > Math.abs(RE.d[0]);
-      var lbl = "RAMP " + fmt(RAMP.R) + " \u00b7 " + fmt(Math.round(RAMP.perFt * 16) / 16) + "/ft", la3 = 'font-family="var(--font-mono)" font-size="' + 9 * k + '" fill="var(--accent)" text-anchor="middle"';
+      var lbl = "RAMP " + fmt(RAMP.R), la3 = 'font-family="var(--font-mono)" font-size="' + 9 * k + '" fill="var(--accent)" text-anchor="middle"';
       var roomR = (RAMP.R - rampVisF) * s - 6 * k, chw = 5.6 * k;   // the label shortens to fit the strip
       if (lbl.length * chw > roomR) lbl = "RAMP";
       if (lbl.length * chw <= roomR) out.push(vertR ? tag(X(mc[0]), Y(mc[1]) + 3 * k, lbl, la3) : tagV(X(mc[0]), Y(mc[1]), lbl, la3));
@@ -2936,7 +2936,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (twoDrains()) rows.push(["Drains", "2"]);
       rows.push(["Perimeter Flat Spot", flatText(), true]);
       var siC = steepInfo();
-      if (t2().ramp) rows.push(["Ramp", "Far end gently raised over the last " + fmt(t2().ramp.R) + "; that end sits about " + fmt(r16(t2().ramp.rise)) + " higher than the rest"]);
+      if (t2().ramp) rows.push(["Ramp", "Far end gently raised " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot over the last " + fmt(t2().ramp.R) + "; that end sits approximately " + fmt(r16(t2().ramp.rise)) + " higher than the rest"]);
       if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot) \u2014 " + (siC.acked ? "accepted by customer" : "not accepted")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
@@ -2955,6 +2955,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function customerNotes() {
     var n = [
       "All KBRS shower pans are sloped 1/4\u2033 per foot (2% nominal) to the drain.",
+      "Custom pans are made within a 1/8\u2033 tolerance of the measurements submitted; all dimensions, slopes and heights are nominal (approximate).",
       "Custom drawings are final and not eligible for refund or exchange once submitted into production.",
       "Shower pans larger than 85\u2033 \u00d7 144\u2033 (in either direction) are required to be cut for shipping."
     ];
@@ -3222,13 +3223,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Drain", drainLine, drainSub, stepIndex("location")) +
             row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
-            (state.drain === "point" && t2().ramp ? row("Ramp", "Far end gently raised over the last " + fmt(t2().ramp.R), "that end sits about " + fmt(r16(t2().ramp.rise)) + " higher than the rest", stepIndex("location")) : "") +
+            (state.drain === "point" && t2().ramp ? row("Ramp", "Far end gently raised " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot over the last " + fmt(t2().ramp.R), "that end sits approximately " + fmt(r16(t2().ramp.rise)) + " higher than the rest", stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
             row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? "Shipping cut" : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall") : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
           '<div class="field"><label for="job">Job name or PO <span class="sub">optional</span></label><input type="text" id="job" maxlength="80" value="' + esc(state.job) + '"></div>' +
           '<div class="field"><label for="notes">Notes for KBRS <span class="sub">optional</span></label><textarea id="notes" maxlength="1000">' + esc(state.notes) + "</textarea></div>" +
+          "<p class=\"hint\">Custom pans are made within a 1/8\u2033 tolerance of the measurements you submit. All dimensions, slopes and heights are nominal (approximate).</p>" +
           '<button type="button" class="btn" id="reviewform">View order form</button>' +
           '<button type="button" class="btn primary" disabled>Add to cart</button>' +
           '<p class="hint">Price and Add to cart come when this moves into Shopify.</p>' +
