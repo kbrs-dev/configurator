@@ -320,16 +320,49 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       minEdgeToWall: 2,       // PLACEHOLDER: drain edge to wall, past the flat spot
       minDrainGap: 12         // PLACEHOLDER: two drains: edge to edge at least this far apart
     },
-    // Internal CAD rules for T2 drains on ShowerSlope (from KBRS)
-    // Thicknesses KBRS makes (customers can only pick from these)
-    thicknesses: [1.5, 2, 2.5, 3, 3.5, 4],
-    minZeroPlane: 0.5625,     // the thinnest zero plane allowed (1.5" pan on the first run tier)
+    // Internal CAD rules per drain type (KBRS): T1, T2, T3. Each drain model names its type with `code`.
+    // Each type: base height (thinnest standard pan), zero plane, rise table, the thicknesses offered, and cut depths.
+    // A thinner pan than the base height only by request, and only if it keeps minZeroPlane under the drain.
     pocketExtra: 0.1875,      // FloFx pocket depth = thickness - zero plane + 0.1875
-    T2: {
+    T1: {                     // KBRS: depth at the drain about 1/2"
+      drain1: 4.25,           // drain hole diameter
+      drain2: 6,              // recessed area around the drain
+      zeroPlane: 0.5625,
+      minZeroPlane: 0.5625,
+      minThickness: 1.5,      // base height
+      thicknesses: [1, 1.5, 2, 2.5],   // cut depths 1.005/0.8, 1.505/1.3, 2.005/1.8, 2.505/2.3
+      trueSlope: 0.25,
+      table: [
+        { maxRun: 57, thickness: 1.5, rise: 0.9375 },
+        { maxRun: 80, thickness: 2, rise: 1.4375 },
+        { maxRun: 104, thickness: 2.5, rise: 1.9375 }   // nothing listed past 104" (uses this row; to confirm)
+      ],
+      holeCut: 0.005,         // hole cut depth = thickness + 0.005
+      recessCut: -0.2         // recess cut depth = thickness - 0.2
+    },
+    T3: {                     // KBRS: depth at the drain about 1 1/2"
+      drain1: 4.25,
+      drain2: null,           // varies by drain
+      zeroPlane: 1.3125,
+      minZeroPlane: 1.3125,   // a 1.5" T3 (by request) keeps the 1.3125 zero plane: 0.1875 rise, cuts 1.505/1.3125
+      minThickness: 2,        // base height
+      thicknesses: [1.5, 2, 2.5, 3],   // cut depths 1.505/1.3125, 2.005/1.8125, 2.505/2.3125, 3.005/2.8125
+      trueSlope: 0.25,
+      table: [
+        { maxRun: 33, thickness: 2, rise: 0.6875 },
+        { maxRun: 56, thickness: 2.5, rise: 1.1875 },   // KBRS sheet says 1.18175; 2.5 - 1.3125 zero plane = 1.1875
+        { maxRun: 79, thickness: 3, rise: 1.6875 }       // nothing listed past 79" (uses this row; to confirm)
+      ],
+      holeCut: 0.005,
+      recessCut: -0.1875      // recess cut depth = thickness - 0.1875
+    },
+    T2: {                     // KBRS: depth at the drain about 1"
+      minZeroPlane: 0.5625,   // a 1.5" T2 (by request only) on the first tier keeps 9/16" under the drain
+      thicknesses: [1.5, 2, 2.5, 3, 3.5, 4],   // cut depths 2.005/1.8, 2.505/2.3, 3.005/2.8, 3.505/3.3
       drain1: 4.25,           // drain hole diameter
       drain2: 6.75,           // recessed area around the drain
       zeroPlane: 1.0625,      // standard zero plane height
-      minThickness: 2,        // thinnest standard T2 pan; 1.5" only when the customer requests it (Special requests). T1 drains: 1.5" standard
+      minThickness: 2,        // base height; 1.5" only when the customer requests it (Special requests)
       trueSlope: 0.25,        // true slope: rise = longest run / 12 x 1/4. Used instead of the table on small pans (runs under 45",
                               // where it's less than 15/16") and when a drain is within 10" of a wall (red) if true slope is the lower of the two
       // run = outside of the drain ring to the inside of the flat spot line, longest distance
@@ -353,7 +386,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
                               // The ramp is the shortest one that brings every side except the wall nearest the drain to 1/2" per foot,
                               // or reaches as far as the line limit below if that never happens. Only one ramp per pan.
       minLineToDrain: 10      // PLACEHOLDER: the ramp line stays at least this far from the drain center
-      // a ramped pan's thickness keeps the drain type's standard zero plane (RULES.T2.zeroPlane; T1/T3 when those drains are added)
+      // a ramped pan's thickness keeps the drain type's standard zero plane (T1 0.5625, T2 1.0625, T3 1.3125)
     },
     flatSpot: {
       standard: 1,            // perimeter flat spot on custom ShowerSlope point drains
@@ -492,27 +525,28 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     slopeRegions(flatLine(ws)).forEach(function (rg) { rg.pts.forEach(function (c) { best = Math.max(best, Math.hypot(c[0] - rg.d.x, c[1] - rg.d.y)); }); });
     return riseRule(best - drainHalf());
   }
+  function DT() { return RULES[drainModel().code] || RULES.T2; }   // the current drain type's CAD rules
   function tableRow(run) {
-    var T = RULES.T2.table;
+    var T = DT().table;
     for (var i = 0; i < T.length; i++) if (run <= T[i].maxRun) return T[i];
     return T[T.length - 1];
   }
   // True slope (run / 12 x 1/4) instead of the T2 table: on small pans (where it's less than the smallest table rise),
   // and on any pan with something flagged red: a drain closer than the suggested 10" to a wall
   function trueSlopeWhy(run) {
-    if (run * RULES.T2.trueSlope / 12 < RULES.T2.table[0].rise - 1e-9) return "small pan";
+    if (run * DT().trueSlope / 12 < DT().table[0].rise - 1e-9) return "small pan";
     if (state.drain === "point" && drainNearWall()) return "drain close to a wall";
     return "";
   }
   function thickFor(rise) {   // the thinnest pan that keeps the drain type's standard zero plane
-    var zp = (RULES[drainModel().code] || RULES.T2).zeroPlane, L = RULES.thicknesses;
-    for (var i = 0; i < L.length; i++) if (L[i] >= (RULES[drainModel().code] || RULES.T2).minThickness && L[i] - rise >= zp - 1e-9) return L[i];   // never thinner than the drain type's standard minimum
-    return L[L.length - 1];
+    var zp = DT().zeroPlane, L = DT().thicknesses;
+    for (var i = 0; i < L.length; i++) if (L[i] >= DT().minThickness && L[i] - rise >= zp - 1e-9) return L[i];   // never thinner than the drain type's standard minimum
+    return L[L.length - 1];   // nothing fits: the thickest (t2() flags it for review)
   }
   function riseRule(run) {   // {rise, thickness, why ("" = T2 table), row}
     var row = tableRow(run), why = trueSlopeWhy(run);
     if (!why) return { rise: row.rise, thickness: row.thickness, why: "", row: row, run: run };
-    var r = run * RULES.T2.trueSlope / 12;
+    var r = run * DT().trueSlope / 12;
     if (r >= row.rise - 1e-9) return { rise: row.rise, thickness: row.thickness, why: "", row: row, run: run };   // red drains: whichever is lower
     return { rise: r, thickness: thickFor(r), why: why, row: row, run: run };
   }
@@ -578,7 +612,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.drain !== "point" || state.shape !== "rect" || twoDrains()) return null;
     var key = JSON.stringify([state.w, state.d, state.point]);
     if (rampMemo.key === key) return rampMemo.val;
-    var ws = flatWidths(), E = panEdges(), n = E.length, p = pointPos(), h = drainHalf(), T = RULES.T2.table, S = seatList(), j = -1, u = -1, val = null;
+    var ws = flatWidths(), E = panEdges(), n = E.length, p = pointPos(), h = drainHalf(), S = seatList(), j = -1, u = -1, val = null;
     E.forEach(function (e, i) { if (!edgeSide(i)) return; var uu = (p.x - e.a[0]) * e.n[0] + (p.y - e.a[1]) * e.n[1]; if (uu > u) { u = uu; j = i; } });
     var seatOnIt = S.some(function (q) { return (q.type === "bench" && q.e === j) || (q.type === "corner" && (q.v === j || q.v === (j + 1) % n)); });
     if (j >= 0 && !seatOnIt) {
@@ -587,9 +621,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var jn = -1, un = Infinity;   // the wall nearest the drain: it stays steep whatever the ramp does, so it isn't a target
       E.forEach(function (e2, i) { var uu = (p.x - e2.a[0]) * e2.n[0] + (p.y - e2.a[1]) * e2.n[1]; if (uu < un) { un = uu; jn = i; } });
       var nearName = wallName(jn), per = Math.tan(RULES.ramp.tiltDeg * Math.PI / 180) * 12, pick = null;
+      var SF0 = state.point.flatSides || [], ff = flatPer() && typeof SF0[j] === "number" ? SF0[j] : 0;
+      var maxH = DT().thicknesses[DT().thicknesses.length - 1] - DT().zeroPlane;   // the far wall must still fit the thickest pan of this drain type
       for (var R = Math.ceil((ws[j] + 0.25) * 4) / 4; u - R >= RULES.ramp.minLineToDrain - 1e-9; R += 0.25) {
         var w2 = ws.slice(); w2[j] = R;
         var L = trueRun(w2), pr = L * RULES.ramp.trueSlope / 12, F = slopeFacesRaw(w2, pr);
+        if (pr + (R - ff) * per / 12 > maxH + 1e-9) break;   // a longer ramp would need a thicker pan than this drain type comes in
         pick = { R: R, w2: w2, L: L, pr: pr, F: F };
         if (F.faces.every(function (f) { return f.wall === nearName || f.perFt <= RULES.point.maxSlopePerFt + 1e-9; })) { pick.ok = true; break; }
       }
@@ -943,7 +980,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   /* ---------- T2 internal CAD numbers ---------- */
   function t2() {
-    var T = RULES.T2, p = pointPos(), f = flatW(), r2 = drainHalf();
+    var T = DT(), p = pointPos(), f = flatW(), r2 = drainHalf();
     var corners = flatLine(), far = corners[0], best = -1;
     slopeRegions(corners).forEach(function (rg) {
       rg.pts.forEach(function (c) { var dd = Math.hypot(c[0] - rg.d.x, c[1] - rg.d.y); if (dd > best) { best = dd; far = c; } });
@@ -951,10 +988,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var run = best - r2, rr = riseRule(run), row = { rise: rr.rise }, std = rr.thickness, why = rr.why;
     var rp = rampOn(), extra = rp ? rp.rise : 0;
     if (rp) { row = { rise: rp.pRise }; run = rp.pRun; std = thickFor(rp.pRise + extra); why = "ramped pan"; }
-    var req = state.point.thickness === "auto" || +state.point.thickness - row.rise - extra < RULES.minZeroPlane - 1e-9 ? std : +state.point.thickness;
+    var req = state.point.thickness === "auto" || +state.point.thickness - row.rise - extra < T.minZeroPlane - 1e-9 ? std : +state.point.thickness;
     return {
       code: byId(RULES.point.models, state.point.model).code, run: run, far: far, flat: f, flats: flatWidths(), flatLine: corners,
       stdThickness: std, thickness: req, custom: req !== std, rise: row.rise, ramp: rp, trueWhy: why, farHeight: row.rise + extra,
+      tooThick: req - row.rise - extra < T.minZeroPlane - 1e-9, pastTable: rp || why ? false : run > T.table[T.table.length - 1].maxRun,
       zeroPlane: req - row.rise - extra, holeDepth: req + T.holeCut, recessDepth: req + T.recessCut,
       pocketDepth: row.rise + extra + RULES.pocketExtra   // thickness - zero plane + 0.1875
     };
@@ -2498,8 +2536,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
   function thickOptions() {
     var t = t2();
-    return [{ id: "auto", name: "Standard (" + fmt(t.stdThickness) + ")" }].concat(RULES.thicknesses.map(function (v) {
-      return { id: String(v), name: fmt(v), disabled: v === t.stdThickness || v - t.farHeight < RULES.minZeroPlane - 1e-9 };   // farHeight includes any ramp
+    return [{ id: "auto", name: "Standard (" + fmt(t.stdThickness) + ")" }].concat(DT().thicknesses.map(function (v) {
+      return { id: String(v), name: fmt(v), disabled: v === t.stdThickness || v - t.farHeight < DT().minZeroPlane - 1e-9 };   // farHeight includes any ramp
     }));
   }
   function renderPoint() {
@@ -2853,7 +2891,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function internalHtml() {
     var pr = production(), rows = [], extra = "";
     if (state.drain === "point") {
-      var t = t2(), T = RULES.T2;
+      var t = t2(), T = DT();
       rows = [
         ["Drain code", t.code + " (" + byId(RULES.point.models, state.point.model).name + ")"],
       ].concat(state.shape === "neo" ? [["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]] : []).concat([
@@ -2864,9 +2902,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         return [["Ridge (high line)", "from X " + r3(q[0][0]) + ", Y " + r3(q[0][1]) + " to X " + r3(q[1][0]) + ", Y " + r3(q[1][1]) + " (from the red L)"]]; })()) : []).concat(seatList().length ? [["Seats & benches", seatText()]] : []).concat([
         ["Longest run", n3(Math.round(t.run * 1000) / 1000) + "\u2033"],
         ["Material thickness", n3(t.thickness) + "\u2033" + (t.custom ? " (requested; standard is " + n3(t.stdThickness) + "\u2033)" : "")],
-        ["Slope rise", n3(Math.round(t.rise * 10000) / 10000) + "\u2033" + (t.trueWhy ? " (true slope: " + n3(Math.round(t.run * 1000) / 1000) + "\u2033 run \u00f7 12 \u00d7 " + RULES.T2.trueSlope + ", " + t.trueWhy + ")" : " (T2 table, 2% nominal)")],
+        ["Slope rise", n3(Math.round(t.rise * 10000) / 10000) + "\u2033" + (t.trueWhy ? " (true slope: " + n3(Math.round(t.run * 1000) / 1000) + "\u2033 run \u00f7 12 \u00d7 " + DT().trueSlope + ", " + t.trueWhy + ")" : " (" + t.code + " table, 2% nominal)")],
       ]).concat(t.ramp ? [["Far-end ramp", "Tilt " + RULES.ramp.tiltDeg + "\u00b0 (" + n3(Math.round(t.ramp.perFt * 10000) / 10000) + "\u2033/ft) along the " + t.ramp.wall + ": ramp line " + n3(t.ramp.R) + "\u2033 from the wall, ramp run " + n3(t.ramp.run) + "\u2033 (" + (t.ramp.flat > 0 ? "from the " + n3(t.ramp.flat) + "\u2033 flat spot requested at the wall" : "no flat spot at the wall or along the side walls") + "), ramp rise " + n3(Math.round(t.ramp.rise * 10000) / 10000) + "\u2033. Pyramid to the ramp line uses the rise above; far wall " + n3(Math.round(t.farHeight * 10000) / 10000) + "\u2033 above the zero plane"]] : []).concat(steepInfo().steep ? [["Steep faces", steepInfo().faces.map(function (f) { return (twoDrains() ? "Drain " + (f.drain + 1) + " " : "") + f.wall + ": " + n3(t.rise) + "\u2033 over " + n3(Math.round(f.run * 1000) / 1000) + "\u2033 = " + (Math.round(f.perFt * 100) / 100) + "\u2033/ft (" + Math.round(f.pct) + "%)"; }).join("; ") + (steepInfo().acked ? " \u2014 customer accepted" : " \u2014 NOT accepted")]] : []).concat([
-        ["Zero plane height", n3(t.zeroPlane) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "")],
+        ["Zero plane height", n3(Math.round(t.zeroPlane * 10000) / 10000) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "") +
+          (t.tooThick ? " \u2014 NEEDS REVIEW: under the " + t.code + " minimum " + n3(T.minZeroPlane) + "\u2033; no " + t.code + " thickness covers this slope" : "") +
+          (t.pastTable ? " \u2014 NEEDS REVIEW: run is past the " + t.code + " table (" + T.table[T.table.length - 1].maxRun + "\u2033); used its last row" : "")],
       ]).concat(cadDrainRows(t));
     } else {
       rows = [["Drain", fmt(state.linear.length) + " " + byId(RULES.linear.types, state.linear.type).name.toLowerCase()], ["CAD rules", "Not set up yet for linear drains"]];
