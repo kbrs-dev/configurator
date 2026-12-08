@@ -433,6 +433,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
                               // A pan that doesn't fit is TILED in Aspire: two even pieces (moved off center to stay 3" clear of the drain), no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
       minPiece: 12,           // PLACEHOLDER: shortest piece either side of a cut
+      minShipPiece: 18,       // PLACEHOLDER: never cut pieces shorter than this just to get under the carrier limit (ship oversized instead)
       drainClear: 3,          // KBRS: a shipping cut stays at least 3" from the drain edge
       tileDrainClear: 3       // KBRS: a tile line stays at least 3" from the drain edge (never cuts through a drain)
     },
@@ -1125,28 +1126,64 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var fp = formXY([ax === "w" ? [at, 0] : [0, at]])[0], vertOnForm = (ax === "w") === (autoRot() % 180 === 0);
     return (vertOnForm ? "X " + n3(Math.round(fp[0] * 1000) / 1000) : "Y " + n3(Math.round(fp[1] * 1000) / 1000)) + "\u2033 from the red L";
   }
+  // Too big for the machine: tile into even pieces along one side. As few pieces as fit the machine, plus more if a piece would
+  // still ship oversized. A tile line that lands on the drain moves to the nearest spot 3" clear of it.
+  function tilePlan() {
+    var ax0 = longAxis(), gap = RULES.shipping.tileDrainClear, P32 = RULES.precision;
+    var tryAxis = function (ax) {
+      var L = state[ax], other = ax === "w" ? state.d : state.w, machineN = 0, n, zones = [];
+      for (n = 2; n <= 12; n++) if (fitsMachine(L / n, other)) { machineN = n; break; }
+      if (!machineN) return null;
+      var shipN = machineN, shipOk = false;
+      for (n = machineN; n <= machineN + 8 && L / n >= RULES.shipping.minShipPiece - 1e-9; n++) if (!pkgOver(L / n, other)) { shipN = n; shipOk = true; break; }
+      if (!shipOk && pkgOver(L / machineN, other)) shipN = machineN;
+      if (state.drain === "point") drainList().forEach(function (d) { var dc = ax === "w" ? d.x : d.y, h = drainHalf(); zones.push([dc - h - gap, dc + h + gap]); });
+      else if (state.drain === "linear") { var R = linRect(), lo = ax === "w" ? R.x : R.y; zones.push([lo - gap, lo + (ax === "w" ? R.w : R.h) + gap]); }
+      var bad = function (x) { return zones.some(function (z) { return x > z[0] + 1e-9 && x < z[1] - 1e-9; }); };
+      // keep the pieces even: if a line lands on the drain, try one to three more even pieces before moving a line
+      for (var tn = shipN; tn <= shipN + 3 && L / tn >= Math.max(RULES.shipping.minPiece, tn > shipN ? RULES.shipping.minShipPiece : 0) - 1e-9; tn++) {
+        var okEven = true;
+        for (var k2 = 1; k2 < tn; k2++) if (bad(k2 * L / tn)) { okEven = false; break; }
+        if (okEven) { shipN = tn; break; }
+      }
+      var cuts = [], moved = false;
+      for (var i = 1; i < shipN; i++) {
+        var c = i * L / shipN;
+        if (bad(c)) {
+          var cands = [];
+          zones.forEach(function (z) { cands.push(Math.floor(z[0] * P32) / P32, Math.ceil(z[1] * P32) / P32); });
+          cands = cands.filter(function (x) { return x > 0 && x < L && !bad(x); }).sort(function (a, b) { return Math.abs(a - c) - Math.abs(b - c); });
+          if (cands.length) { c = cands[0]; moved = true; }
+        }
+        cuts.push(c);
+      }
+      var edges = [0].concat(cuts, [L]), fits = true;
+      for (var j = 1; j < edges.length; j++) if (!fitsMachine(edges[j] - edges[j - 1], other)) fits = false;
+      return { axis: ax, cuts: cuts, moved: moved, fits: fits, shipOk: shipOk, machineN: machineN };
+    };
+    var a = tryAxis(ax0), b = a && a.fits ? null : tryAxis(ax0 === "w" ? "d" : "w");
+    return (b && b.fits) || a || b || { axis: ax0, cuts: [state[ax0] / 2], moved: false, fits: false, shipOk: false, machineN: 2 };
+  }
   function production() {
     var o = RULES.blankOversize, bw = state.w + o, bd = state.d + o, ax = longAxis();
     var split = mustSplit(), M = RULES.shipping.machine;
     var res = { blankW: bw, blankD: bd, axis: ax, mustSplit: split, pieces: 1, note: "" };
     if (split) {
-      var sp = splitAxis(); ax = sp.axis;
-      var tp = tilePos(ax);
-      if (!tp.fits) {   // the line can't clear the drain this way: split the other side if that works
-        var alt = ax === "w" ? "d" : "w", tpa = tilePos(alt);
-        if (tpa.fits) { ax = alt; tp = tpa; sp = { axis: alt, fits: true }; }
+      var tp = tilePlan(); ax = tp.axis; res.axis = ax;
+      var L = state[ax], n = tp.cuts.length + 1, edges = [0].concat(tp.cuts, [L]);
+      res.pieces = n; res.tileAts = tp.cuts; res.tileAt = tp.cuts[0]; res.tileMoved = tp.moved;
+      res.pieceSizes = [];   // each piece's blank for the machine layout: the end pieces carry half the 1" blank oversize each
+      for (var pi = 0; pi < n; pi++) {
+        var seg = edges[pi + 1] - edges[pi] + (pi === 0 ? o / 2 : 0) + (pi === n - 1 ? o / 2 : 0);
+        res.pieceSizes.push(ax === "w" ? [seg, bd] : [bw, seg]);
       }
-      res.axis = ax;
-      var L = state[ax], a = tp.at + o / 2, b = L - tp.at + o / 2;   // each piece gets half of the 1" blank oversize
-      var hw = ax === "w" ? bw / 2 : bw, hd = ax === "d" ? bd / 2 : bd;
-      res.pieces = 2; res.pieceW = hw; res.pieceD = hd; res.tileAt = tp.at; res.tileMoved = tp.moved;
-      res.pieceSizes = tp.moved ? (ax === "w" ? [[a, bd], [b, bd]] : [[bw, a], [bw, b]]) : [[hw, hd], [hw, hd]];   // each piece's blank for the machine layout
-      var pieceTxt = function (v) { return ax === "w" ? n3(v) + " \u00d7 " + n3(bd) : n3(bw) + " \u00d7 " + n3(v); };
-      res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece. Tile in Aspire: " +
-        (tp.moved
-          ? "tile line at " + tileFromL(ax, tp.at) + " (moved off center to stay " + RULES.shipping.tileDrainClear + "\u2033 clear of the drain), giving " + pieceTxt(a) + " and " + pieceTxt(b) + " blanks."
-          : "split the " + (ax === "w" ? "width" : "depth") + " evenly into two " + n3(hw) + " \u00d7 " + n3(hd) + " blanks.") + " No 1/2\u2033 added.";
-      if (!sp.fits || !tp.fits) res.note += " A piece still doesn\u2019t fit the machine; needs review.";
+      var pz0 = function (q) { return n3(Math.round(q[0] * 1000) / 1000) + " \u00d7 " + n3(Math.round(q[1] * 1000) / 1000); };
+      res.note = "Doesn\u2019t fit the " + M.short + "\u2033 \u00d7 " + M.long + "\u2033 machine in one piece. Tile in Aspire into " + n + " pieces along the " + (ax === "w" ? "width" : "depth") +
+        (tp.moved ? " (even spacing; a tile line moved off even to stay " + RULES.shipping.tileDrainClear + "\u2033 clear of the drain)" : ", evenly spaced") +
+        ": tile lines at " + tp.cuts.map(function (c) { return tileFromL(ax, c).replace(" from the red L", ""); }).join(", ") + " from the red L, giving " + res.pieceSizes.map(pz0).join(", ") + " blanks. No 1/2\u2033 added." +
+        (n > tp.machineN ? " " + (n - tp.machineN) + " extra piece" + (n - tp.machineN > 1 ? "s" : "") + " so each ships at a standard size." : "") +
+        (!tp.shipOk ? " Pieces are still over the carrier size limit." : "");
+      if (!tp.fits) res.note += " A piece still doesn\u2019t fit the machine; needs review.";
     } else if (state.ship.cut) {
       var cuts = shipCuts(), add = RULES.shipping.cutAllowance * cuts.length;
       if (ax === "w") res.blankW += add; else res.blankD += add;
@@ -1164,12 +1201,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return L > C.maxLong + 1e-9 || L + 2 * (S + C.boxThick) > C.maxLengthGirth + 1e-9;
   }
   function shipOversize() { return !mustSplit() && pkgOver(state.w, state.d); }
-  function shipRecommended() { return shipOversize(); }
+  function shipRecommended() { return shipOversize() && maxPiece() !== null; }   // only when cutting gets it under the limit
   function shipLen() { return state[longAxis()]; }
   function maxPiece() {   // longest piece (along the long side) that still ships at a standard size; null if none does
     var S = state[longAxis() === "w" ? "d" : "w"], L = shipLen();
     if (!pkgOver(L, S)) return L;
-    for (var q = Math.floor(L * 4) / 4; q >= RULES.shipping.minPiece - 1e-9; q -= 0.25) if (!pkgOver(q, S)) return q;
+    for (var q = Math.floor(L * 4) / 4; q >= RULES.shipping.minShipPiece - 1e-9; q -= 0.25) if (!pkgOver(q, S)) return q;
     return null;
   }
   function evenCuts(n) {   // n pieces: cuts near even spacing, each nudged to clear the drain (null if one can't)
@@ -2013,7 +2050,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 
     // shipping cut / tiling line
     if (mode === "ship" || mode === "review" || mode === "form") {
-      var pr = production(), cutList = pr.mustSplit ? [pr.tileAt] : shipCuts();
+      var pr = production(), cutList = pr.mustSplit ? pr.tileAts : shipCuts();
       if (cutList.length && (pr.mustSplit ? (mode === "form" && showInternal) || mode === "ship" : true)) cutList.forEach(function (cutAt) {
         var ca = 'stroke="var(--bad)" stroke-width="1.75" stroke-dasharray="8 4"';
         if (pr.axis === "w") out.push('<line x1="' + X(cutAt) + '" y1="' + (y0 - 6 * k) + '" x2="' + X(cutAt) + '" y2="' + (yb + 6 * k) + '" ' + ca + "/>");
@@ -2559,7 +2596,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
      ===================================================================== */
   // Size step: a heads-up when the pan is too big to ship at a standard size, with a one-tap cut
   function shipNoteHtml() {
-    if (!shipOversize() || sizeProblems().length) return "";
+    if (sizeProblems().length) return "";
+    if (mustSplit()) return '<div class="steep ok" role="group"><strong>Made in ' + production().pieces + ' pieces</strong><p>Pans this size are made and shipped in ' + production().pieces + " even pieces that join on site.</p></div>";
+    if (!shipRecommended()) return "";
     var n = shipPieceCount();
     return '<div class="steep ok" role="group"><strong>Large for shipping</strong><p>We recommend cutting this pan into ' + n + " pieces that join on site.</p>" +
       (state.ship.cut
@@ -3007,7 +3046,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var S = state.ship, pr = production(), ax = longAxis(), wallWord = ax === "w" ? "left wall" : "back wall";
     var body;
     if (pr.mustSplit) {
-      body = '<div class="alert">Pans this size are made and shipped in two pieces. KBRS decides where the pieces join and shows it on your drawing for approval.</div>';
+      body = '<div class="alert">Pans this size are made and shipped in ' + pr.pieces + ' even pieces that join on site. KBRS places the joins to clear the drain and shows them on your drawing for approval.</div>';
     } else {
       var nP = shipPieceCount(), CR = cutRange();
       body = (shipRecommended() && !S.cut ? '<div class="alert"><strong>Large for shipping.</strong> We recommend cutting it into ' + nP + " pieces that join on site.</div>" : "") +
@@ -3151,7 +3190,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     rows.push(["Blank size", n3(pr.blankW) + "\u2033 \u00d7 " + n3(pr.blankD) + "\u2033" + (state.ship.cut && !pr.mustSplit ? " (+ " + n3(RULES.shipping.cutAllowance * shipCuts().length) + "\u2033 for " + (shipCuts().length > 1 ? shipCuts().length + " shipping cuts" : "the shipping cut") + ")" : "")]);
     if (pr.mustSplit && pr.pieceSizes) {
       var pz = function (q) { return n3(Math.round(q[0] * 1000) / 1000) + "\u2033 \u00d7 " + n3(Math.round(q[1] * 1000) / 1000) + "\u2033"; };
-      rows.push(["Tile Required", "2 Pieces \u2014 " + pr.pieceSizes.map(pz).join(" and ") + (pr.tileMoved ? " (tile line at " + tileFromL(pr.axis, pr.tileAt) + ")" : "") + (/needs review/.test(pr.note || "") ? " \u2014 a piece still doesn\u2019t fit the machine; needs review" : "")]);
+      rows.push(["Tile Required", pr.pieces + " Pieces \u2014 " + pr.pieceSizes.map(pz).join(", ") + " (tile line" + (pr.tileAts.length > 1 ? "s" : "") + " at " + pr.tileAts.map(function (c) { return tileFromL(pr.axis, c).replace(" from the red L", ""); }).join(", ") + " from the red L" + (pr.tileMoved ? "; moved off even to clear the drain" : "") + ")" + (/needs review/.test(pr.note || "") ? " \u2014 a piece still doesn\u2019t fit the machine; needs review" : "")]);
     } else if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     else if (pr.note) rows.push(["Shipping", pr.note]);
     var hd = state.drain === "point" ? '<div class="form-drawing wide"><svg id="intplan" viewBox="0 0 400 300" role="img" aria-label="Internal drawing with heights"></svg></div>' +
@@ -3307,7 +3346,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (state.drain === "linear") rows.push(["flat_areas", state.linear.flat.on && flatSidesText() ? n3(state.linear.flat.width) + " along " + flatSidesText() : "none"]);
     var prd = production();
-    rows.push(["shipping", prd.mustSplit ? "two pieces (tiled in Aspire)" : state.ship.cut ? (shipCuts().length > 1 ? "shipping cuts at " : "shipping cut at ") + shipCuts().map(n3).join(", ") + " from " + (prd.axis === "w" ? "left" : "back") : "one piece"]);
+    rows.push(["shipping", prd.mustSplit ? prd.pieces + " even pieces (tiled in Aspire)" : state.ship.cut ? (shipCuts().length > 1 ? "shipping cuts at " : "shipping cut at ") + shipCuts().map(n3).join(", ") + " from " + (prd.axis === "w" ? "left" : "back") : "one piece"]);
     rows.push(["ship_oversize_one_piece", shipOversize() ? (state.ship.cut ? "yes (cut for shipping)" : "yes (shipping oversized)") : "no"]);
     rows.push(["blank_size_in", n3(prd.blankW) + " x " + n3(prd.blankD)]);
     rows.push(["job_name", state.job || ""]);
@@ -3340,7 +3379,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
             (state.drain === "point" && t2().ramp ? row("Ramp", "Far end gently raised " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot over the last " + fmt(t2().ramp.R), "that end sits approximately " + fmt(r16(t2().ramp.rise)) + " higher than the rest", stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
-            row("Shipping", production().mustSplit ? "Two pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall")) : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
+            row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall")) : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
           '<div class="field"><label for="job">Job name or PO <span class="sub">optional</span></label><input type="text" id="job" maxlength="80" value="' + esc(state.job) + '"></div>' +
@@ -3363,7 +3402,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (which.indexOf("size") > -1) {
       li.push("Smallest fraction <code>1/32″</code>; shop tolerance <code>1/8″</code>.");
       li.push("Each side at least <code>" + fmt(RULES.size.minSide) + "</code> (placeholder). No maximum per side; the online limit is total area.");
-      li.push("Pans that don\u2019t fit the <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code> machine (it can be rotated) are made in two pieces. The customer just sees \u201cmade in two pieces\u201d.");
+      li.push("Pans that don\u2019t fit the <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code> machine (it can be rotated) are tiled into even pieces: as few as fit the machine, plus more if a piece would still ship oversized. A tile line moves off even only to stay clear of the drain.");
       li.push("Online size limit <code>" + RULES.size.maxArea.toLocaleString() + " sq in</code> (earlier configurator).");
     }
     if (which.indexOf("point") > -1) {
