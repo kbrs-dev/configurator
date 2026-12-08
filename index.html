@@ -330,6 +330,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       zeroPlane: 0.5625,
       minZeroPlane: 0.5625,
       minThickness: 1.5,      // base height
+      fullHeight: true,       // perimeter stays at the pan thickness (see T2)
       thicknesses: [1, 1.5, 2, 2.5],   // cut depths 1.005/0.8, 1.505/1.3, 2.005/1.8, 2.505/2.3
       trueSlope: 0.25,
       table: [
@@ -346,6 +347,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       zeroPlane: 1.3125,
       minZeroPlane: 1.3125,   // a 1.5" T3 (by request) keeps the 1.3125 zero plane: 0.1875 rise, cuts 1.505/1.3125
       minThickness: 2,        // base height
+      fullHeight: true,       // perimeter stays at the pan thickness (see T2)
       thicknesses: [1.5, 2, 2.5, 3],   // cut depths 1.505/1.3125, 2.005/1.8125, 2.505/2.3125, 3.005/2.8125
       trueSlope: 0.25,
       table: [
