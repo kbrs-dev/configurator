@@ -190,6 +190,7 @@ textarea { min-height: 88px; resize: vertical; }
 
 details.rules { font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 10px; }
 details.rules summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.int-extra { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
 details.rules ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
 details.rules code { font-family: var(--font-mono); }
 
@@ -2503,7 +2504,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         '<p class="hint">' + hint + "</p></div>" +
         '<div class="fields">' + fields +
           '<div id="alerts"></div>' +
-        "</div></div>" + rulesBox(["size"]);
+        "</div></div>";
 
     bindSeg("shape", function (v) { setShape(v); renderSize(); refreshLive(); });
     if (S === "rect" || S === "neo") {
@@ -2693,7 +2694,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             '<p class="hint">We pick the thickness your pan needs. Choose a thicker pan only if your job calls for it.</p></div>' +
           "</div></details>" +
           '<div id="alerts"></div>' +
-        "</div></div>" + rulesBox(["point"]);
+        "</div></div>";
 
     bindSeg("grate", function (v) { P.grate = v; renderPoint(); refreshLive(); });
     document.getElementById("model").addEventListener("change", function (e) { P.model = e.target.value; renderPoint(); refreshLive(); if (P.model === "custom") openCustom(); });
@@ -2823,7 +2824,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
                 return '<label class="check"><input type="checkbox" data-lflat="' + w.id + '"' + (L.flat.sides[w.id] ? " checked" : "") + "> Along " + w.name.toLowerCase() + "</label>";
               }).join("") + "</div>" + numField("lfw", "Flat area width", "", L.flat.width) + "</div></div>" +
           '<div id="alerts"></div>' +
-        "</div></div>" + rulesBox(["linear"]);
+        "</div></div>";
 
     bindSeg("ltype", function (v) { L.type = v; renderLinear(); refreshLive(); });
     bindSeg("lflat", function (v) { L.flat.on = v === "yes"; renderLinear(); refreshLive(); });
@@ -2906,7 +2907,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     $step.innerHTML =
       '<div><h2>How should it ship?</h2><p class="lede">Large pans can be cut into two pieces so they\u2019re easier to ship and carry in.</p></div>' +
       '<div class="work"><div>' + planHtml("plan") + "</div>" +
-        '<div class="fields">' + body + '<div id="alerts"></div></div></div>' + rulesBox(["ship"]);
+        '<div class="fields">' + body + '<div id="alerts"></div></div></div>';
     bindSeg("shipcut", function (v) { S.cut = v === "yes"; renderShip(); refreshLive(); });
     bindSeg("shippos", function (v) { var c = shipPos(); S.centered = v === "yes"; if (!S.centered) S.pos = snap(c, RULES.precision); renderShip(); refreshLive(); });
     bindNum("sc", function () { return shipPos(); }, function (v) { S.centered = false; S.pos = v; }, function (v) {
@@ -3088,6 +3089,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       R.map(function (r) { return "<tr><th>" + r.name + "</th><td>" + n3(Math.round(r.x * 1000) / 1000) + "</td><td>" + n3(Math.round(r.y * 1000) / 1000) + "</td><td>" + r.name + "\u2013" + r.next + "</td><td>" + n3(Math.round(r.len * 1000) / 1000) + "</td><td>" + d2(r.ang) + "\u00b0</td></tr>"; }).join("") +
       "</tbody></table></div>";
   }
+  // Build notes and the raw order data: internal only (they use T codes and CAD terms)
+  function internalNotesHtml() {
+    return '<div class="int-extra">' + rulesBox(["size", state.drain === "linear" ? "linear" : "point", "ship"]) +
+      '<details class="rules"><summary>What gets sent with the order</summary><div class="tablewrap"><table class="specs"><tbody>' +
+      specs().map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</tbody></table></div></details></div>";
+  }
   function renderOrderForm() {
     var today = new Date().toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
     $sheetBody.innerHTML =
@@ -3097,7 +3104,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div class="form-grid">' +
         '<table class="form-table">' + customerRows().map(function (r) { return "<tr><th>" + r[0] + '</th><td class="' + (r[2] ? "num" : "") + '">' + esc(r[1]) + "</td></tr>"; }).join("") + "</table>" +
       '<div class="form-notes"><strong>Notes:</strong> ' + customerNotes().join(" ") + "</div></div>" +
-      (showInternal ? internalHtml() : "");
+      (showInternal ? internalHtml() + internalNotesHtml() : "");
     drawPlan("form", false, "formplan");
     if (document.getElementById("intplan")) drawPlan("form", false, "intplan");
   }
@@ -3221,17 +3228,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           '<button type="button" class="btn" id="reviewform">View order form</button>' +
           '<button type="button" class="btn primary" disabled>Add to cart</button>' +
           '<p class="hint">Price and Add to cart come when this moves into Shopify.</p>' +
-        "</div></div>" +
-        '<details class="rules"><summary>What gets sent with the order</summary><div class="tablewrap"><table class="specs"><tbody id="specs"></tbody></table></div></details>';
+        "</div></div>";
     $step.querySelectorAll("[data-goto]").forEach(function (b) { b.addEventListener("click", function () { go(+b.dataset.goto); }); });
     document.getElementById("reviewform").addEventListener("click", openForm);
     document.getElementById("job").addEventListener("input", function (e) { state.job = e.target.value; refreshLive(); });
     document.getElementById("notes").addEventListener("input", function (e) { state.notes = e.target.value; refreshLive(); });
-    live = function () {
-      document.getElementById("specs").innerHTML = specs().map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("");
-    };
     drawPlan("review", false);
-    live();
   }
 
   /* ---------- Rules box shown under each step ---------- */
@@ -3264,7 +3266,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces; the tile line moves off center to stay " + RULES.shipping.tileDrainClear + "\u2033 from the drain edge), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain edge (minimum piece is a placeholder).");
     }
-    return '<details class="rules"><summary>Rules used in this step</summary><ul>' + li.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></details>";
+    return '<details class="rules"><summary>Rules the configurator uses</summary><ul>' + li.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul></details>";
   }
 
   /* ---------- Buttons ---------- */
