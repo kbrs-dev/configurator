@@ -663,16 +663,21 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var nearName = wallName(jn), per = Math.tan(RULES.ramp.tiltDeg * Math.PI / 180) * 12, pick = null;
       var SF0 = state.point.flatSides || [], ff = flatPer() && typeof SF0[j] === "number" ? SF0[j] : 0;
       var maxH = DT().thicknesses[DT().thicknesses.length - 1] - DT().zeroPlane;   // the far wall must still fit the thickest pan of this drain type
+      var firstAll = null, firstNear = null, bestAll = null, bestNear = null;
       for (var R = Math.ceil((ws[j] + 0.25) * 4) / 4; u - R >= RULES.ramp.minLineToDrain - 1e-9; R += 0.25) {
         var w2 = ws.slice(); w2[j] = R;
         var L = trueRun(w2), pr = L * RULES.ramp.trueSlope / 12, F = slopeFacesRaw(w2, pr);
         if (pr + (R - ff) * per / 12 > maxH + 1e-9) break;   // a longer ramp would need a thicker pan than this drain type comes in
         var m = Math.max.apply(null, F.faces.filter(function (f) { return f.wall !== nearName; }).map(function (f) { return f.perFt; }).concat([0]));
-        var cand = { R: R, w2: w2, L: L, pr: pr, F: F, m: m };
-        if (m <= RULES.point.maxSlopePerFt + 1e-9) { pick = cand; pick.ok = true; break; }   // shortest ramp that fixes every side but the nearest wall
-        // otherwise keep the length whose steepest side is gentlest: past that, the side toward the ramp line only gets steeper
-        if (!pick || m < pick.m - 0.005) pick = cand;
+        var cand = { R: R, w2: w2, L: L, pr: pr, F: F, m: m }, lim = RULES.point.maxSlopePerFt + 1e-9;
+        if (F.max <= lim) { firstAll = cand; break; }                 // shortest ramp that fixes every side, the drain's own wall too
+        if (m <= lim && !firstNear) firstNear = cand;                 // shortest that fixes every side but the wall nearest the drain
+        if (!bestAll || F.max < bestAll.F.max - 0.005) bestAll = cand; // most balanced: gentlest steepest side overall
+        if (!bestNear || m < bestNear.m - 0.005) bestNear = cand;
       }
+      // the nearest wall is only given up when no length fixes it; a longer ramp still wins if it clearly evens out the slopes
+      pick = firstAll || (firstNear && bestAll && bestAll.F.max < firstNear.F.max - 0.0625 ? bestAll : firstNear) || bestNear;
+      if (pick) pick.ok = !!(firstAll || firstNear);
       if (pick && pick.F.max < slopeFacesRaw(ws).max - 1e-6) {
         // no flat spot along a ramp: none on the side walls through it, and none at the far wall unless that side was set by hand
         var SF = state.point.flatSides || [], farFlat = flatPer() && typeof SF[j] === "number" ? SF[j] : 0, run = pick.R - farFlat;
