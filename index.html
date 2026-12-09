@@ -346,9 +346,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       suggestFromWall: 10,    // suggested minimum, drain center to any wall (KBRS); closer turns the measurement red
       nearWallFlat: 0.5,      // standard flat spot when the drain is closer than that, or when the floor would be too steep
       maxSlopePerFt: 0.5,     // plumbing code (IPC 417.5.2 / IRC P2709.1): shower floors slope 1/4" to 1/2" per foot. Steeper needs the customer's OK.
-      steepOverCentered: 0.25,  // small pans run past 1/2" per foot even centered (KBRS's standard pyramid: about 5/8" per foot on a 36" wide pan),
-                              // so warn only when a side is also more than this much (per foot) steeper than the same pan with the drain centered.
-                              // Kept generous on purpose: the red warning is alarming, so it only shows when a layout is clearly worse than standard.
+      // Two levels for the steepest face (rules of thumb, PLACEHOLDERS to confirm with KBRS installers). Standard pans already run
+      // past 1/2" per foot on their short sides and tile fine, so nothing shows until it starts to matter for tiling.
+      tileNoteSlope: 1,       // over 1" per foot (8%): calm blue note, smaller tile or mosaics recommended near the drain; no checkbox
+      steepRedSlope: 1.5,     // over 1 1/2" per foot (12%): red warning, fix options and the customer must accept it
       minEdgeToWall: 2,       // PLACEHOLDER: drain edge to wall, past the flat spot
       minDrainGap: 12         // PLACEHOLDER: two drains: edge to edge at least this far apart
     },
@@ -652,7 +653,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     baseMemo = { key: key, val: v };
     return v;
   }
-  function steepLimit() { return Math.max(RULES.point.maxSlopePerFt, centeredSlope() + RULES.point.steepOverCentered); }
+  function steepLimit() { return RULES.point.steepRedSlope; }
+  function tileNote(v) { return r16(v) > RULES.point.tileNoteSlope + 1e-9 && !tooSteep(v); }   // the blue "smaller tile" level
   function tooSteep(v) { return r16(v) > steepLimit() + 1e-9; }   // judged on the 1/16" value we show, so a hair over never turns red
   function steepAt(base) { return state.drain === "point" && tooSteep(slopeFaces(widthsAt(base)).max); }
   function r16(v) { return Math.round(v * 16) / 16; }
@@ -800,13 +802,16 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function steepHtml(dragging) {
     var si = steepInfo(), rp = rampOn();
+    var tileP = '<p class="steep-fine">Code compliance: ' + codeRangeText() + ". This drawing: about " + perFtText(si.max) + ".</p>";
+    if (!si.steep && tileNote(si.max)) var tileMsg = "<p>The floor gets steeper near the drain. We recommend smaller tile or mosaics in that area.</p>";
     if (!si.steep && !rp) {
+      if (tileMsg) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Steeper near the drain</strong>' + tileMsg + tileP + "</div>";
       var rpl0 = state.point.ramp === false && rampAuto() ? rampPlan() : null;   // removed an automatic ramp: offer it back
       return rpl0 ? '<div class="steep ok" role="group"><p>Ramp removed.</p><div class="steep-row"><button type="button" class="btn small" data-ramp="1">Add ramp back</button></div></div>' : "";
     }
     var rampOff = '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove ramp</button></div>';
     if (!si.steep) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
-      "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan stays within code and drains properly.</p>" +
+      "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan " + (r16(si.max) <= RULES.point.maxSlopePerFt + 1e-9 ? "stays within code and " : "") + "drains properly.</p>" + (tileMsg || "") +
       '<p class="steep-fine">Code compliance: ' + codeRangeText() + ". This drawing: about " + perFtText(si.max) + ".<br>Approx. rise: " + fmt(r16(rp.rise)) + " &middot; Approx. thickness: " + fmt(r16(t2().finishedHeight)) + "<br>Flat spots are removed for ramp additions.</p>" + rampOff + "</div>";
     var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
     var mv = dragging ? null : steepMove(), fix = "";
@@ -3124,6 +3129,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["Perimeter Flat Spot", flatText(), true]);
       var siC = steepInfo();
       if (t2().ramp) rows.push(["Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot. Approx. " + fmt(r16(t2().ramp.rise)) + " rise."]);
+      if (tileNote(siC.max)) rows.push(["Slope near drain", "Up to " + perFtText(siC.max) + "; smaller tile or mosaics recommended near the drain"]);
       if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + ") \u2014 " + "not recommended, " + (siC.acked ? "customer approved" : "pending customer approval")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
@@ -3419,6 +3425,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
             (state.drain === "point" && t2().ramp ? row("Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot", "Approx. " + fmt(r16(t2().ramp.rise)) + " rise", stepIndex("location")) : "") +
+            (state.drain === "point" && tileNote(steepInfo().max) ? row("Slope near drain", "Up to " + perFtText(steepInfo().max), "Smaller tile or mosaics recommended near the drain", stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + " max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
             row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " along " + cutRef().ax + ", from the " + cutRef().d + " edge") : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
           "</dl>" +
