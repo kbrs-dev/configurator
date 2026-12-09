@@ -170,6 +170,15 @@ p { margin: 0; }
 .steep #steephead { color: var(--bad); }
 .steep.ok { border-color: var(--accent); background: var(--surface); }
 .steep.ok #steephead { color: var(--ink); }
+.steep.note { border: 1px solid var(--line); background: transparent; padding: 8px 12px; }
+.steep.note .steep-fine { margin-top: 0; }
+.steep #steephead strong { color: var(--bad); }
+.steep.ok #steephead strong { color: var(--accent); }
+.steep .ramp-chk { font-weight: 500; padding-top: 0; }
+.steep-list li.chk-li { list-style: none; margin-left: -22px; }
+.steep .ramp-chk input { accent-color: var(--accent); }
+.steep .ramp-chk .sub { color: var(--ink-2); font-weight: 400; }
+.steep-sugg { margin-top: 2px !important; }
 .cdlg { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(440px, calc(100% - 32px)); background: var(--surface); color: var(--ink); }
 .cdlg::backdrop { background: rgba(0, 0, 0, 0.45); }
 .cdlg-form { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
@@ -702,7 +711,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     rampMemo = { key: key, val: val };
     return val;
   }
-  function steepNoRamp() { return state.drain === "point" && tooSteep(slopeFaces(flatWidths()).max); }
+  function steepNoRamp() { var v = state.drain === "point" ? slopeFaces(flatWidths()).max : 0; return tooSteep(v) || tileNote(v); }   // a ramp is offered from the "Important" level up
   // The ramp counts only while the customer chose it and the pan would be too steep without it
   function rampAuto() {   // the KBRS rule: long run + drain close to a wall = ramp the far end
     if (state.drain !== "point" || !drainNearWall()) return false;
@@ -720,7 +729,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function slopeWidths() { var r = rampOn(); return r ? r.widths : flatWidths(); }   // the pyramid's edge: the flat spot line, or the ramp line on that side
   function steepInfo() {
     var rpS = rampOn(), F = slopeFaces(slopeWidths(), rpS ? rpS.pRise : 0), list = F.faces.filter(function (f) { return tooSteep(f.perFt); }), mx = r16(F.max);
-    return { steep: list.length > 0, faces: list, rise: F.rise, max: F.max, maxR: mx, acked: list.length > 0 && +state.point.steepAck >= mx - 1e-9 };
+    return { steep: list.length > 0, faces: list, rise: F.rise, max: F.max, maxR: mx, acked: +state.point.steepAck > 0 && +state.point.steepAck >= mx - 1e-9 };
   }
   function pctOf(v) { return Math.round(v / 12 * 100) + "%"; }   // grade: 1/4" per foot = 2%, 1/2" per foot = 4%
   function perFtText(v) { return fmt(r16(v)) + " per foot (" + pctOf(r16(v)) + ")"; }
@@ -730,8 +739,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   var moveMemo = { key: null, val: null };
   function steepMove() {
     var si = steepInfo();
-    if (!si.steep) return null;
-    var di = si.faces[0].drain, key = JSON.stringify([state.shape, state.w, state.d, state.neo, state.custom, state.point, di]);
+    if (!si.steep && !tileNote(si.max)) return null;
+    // aim past both levels (no "Important" either), so the suggestion is a spot that needs no note
+    var bad = function (v) { return r16(v) > RULES.point.tileNoteSlope + 1e-9; };
+    var rp0 = rampOn(), F0 = slopeFaces(slopeWidths(), rp0 ? rp0.pRise : 0);
+    var di = F0.faces.length ? F0.faces[0].drain : 0, key = JSON.stringify([state.shape, state.w, state.d, state.neo, state.custom, state.point, di]);
     if (moveMemo.key === key) return moveMemo.val;
     var P = state.point, keep = { centered: P.centered, x: P.x, y: P.y, x2: P.x2, y2: P.y2 }, cur = di ? pointPos2() : pointPos(), PL = poly();
     var other = twoDrains() ? (di ? pointPos() : pointPos2()) : null, gapNeed = 2 * drainHalf() + RULES.point.minDrainGap;
@@ -748,7 +760,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var consider = function (x, y) {
       var v = test(x, y), dd = Math.hypot(x - cur.x, y - cur.y);
       if (v === Infinity) return;
-      if (!tooSteep(v) && (!best || dd < best.dd - 1e-9)) best = { x: x, y: y, dd: dd, v: v };
+      if (!bad(v) && (!best || dd < best.dd - 1e-9)) best = { x: x, y: y, dd: dd, v: v };
       if (!flat || v < flat.v - 1e-9) flat = { x: x, y: y, dd: dd, v: v };
     };
     for (var x = x0 + g / 2; x < x1; x += g) for (var y = y0 + g / 2; y < y1; y += g) consider(snap(x, 4), snap(y, 4));
@@ -771,11 +783,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       [[T.x, T.y], [T.x, cur.y], [cur.x, T.y]].forEach(function (tg) {
         var pt = function (t) { return [snap(cur.x + (tg[0] - cur.x) * t, 4), snap(cur.y + (tg[1] - cur.y) * t, 4)]; };
         var e1 = pt(1), r1 = at(e1[0], e1[1]);
-        if (tooSteep(r1.v)) return;
+        if (bad(r1.v)) return;
         var lo = 0, hi = 1;
-        for (var it = 0; it < 12; it++) { var mid = (lo + hi) / 2, q = pt(mid), r = at(q[0], q[1]); if (tooSteep(r.v)) lo = mid; else hi = mid; }
+        for (var it = 0; it < 12; it++) { var mid = (lo + hi) / 2, q = pt(mid), r = at(q[0], q[1]); if (bad(r.v)) lo = mid; else hi = mid; }
         var f = pt(hi), rf = at(f[0], f[1]);
-        if (tooSteep(rf.v)) { f = e1; rf = r1; }
+        if (bad(rf.v)) { f = e1; rf = r1; }
         var dd = Math.hypot(f[0] - cur.x, f[1] - cur.y);
         if (!nudge || dd < nudge.dd - 1e-9) nudge = { x: f[0], y: f[1], dd: dd, v: rf.v, ramp: rf.ramp };
       });
@@ -800,42 +812,32 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     go(stepIndex("location"));
   }
+  // The slope box under the drawing. Three levels for the steepest face:
+  //   up to 1"/ft: a quiet note (code range, this drawing, depth at the drain)
+  //   over 1" to 1 1/2"/ft: "Important", smaller tile recommended (doesn't block the order)
+  //   over 1 1/2"/ft: "Warning", the customer must approve the layout to go on
   function steepHtml(dragging) {
-    var si = steepInfo(), rp = rampOn();
-    var tileP = '<p class="steep-fine">Code compliance: ' + codeRangeText() + ". This drawing: about " + perFtText(si.max) + ".</p>";
-    if (!si.steep && tileNote(si.max)) var tileMsg = "<p>The floor gets steeper near the drain. We recommend smaller tile or mosaics in that area.</p>";
-    if (!si.steep && !rp) {
-      if (tileMsg) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Steeper near the drain</strong>' + tileMsg + tileP + "</div>";
-      var rpl0 = state.point.ramp === false && rampAuto() ? rampPlan() : null;   // removed an automatic ramp: offer it back
-      return rpl0 ? '<div class="steep ok" role="group"><p>Ramp removed.</p><div class="steep-row"><button type="button" class="btn small" data-ramp="1">Add ramp back</button></div></div>' : "";
+    var si = steepInfo(), rp = rampOn(), lvl = si.steep ? "warn" : tileNote(si.max) ? "imp" : "note", two = twoDrains();
+    var fine = '<p class="steep-fine">Code compliance: ' + codeRangeText() + ". This drawing: about " + perFtText(si.max) + ", " + fmt(r16(t2().farHeight)) + " deep at the drain." +
+      (rp ? "<br>Ramp included: raises one side approximately " + fmt(r16(rp.rise)) + " higher (" + fmt(r16(t2().finishedHeight)) + " total height). Flat spots are removed for ramp additions." : "") + "</p>";
+    var rpl = rp || rampPlan(), autoOff = state.point.ramp === false && rampAuto();
+    var rampChk = rpl ? '<label class="check ramp-chk"><input type="checkbox" id="steepramp"' + (rp ? " checked" : "") + "> <span>" + (rp ? "Ramp included" : "Add a ramp") +
+      (rampAuto() ? " (recommended)" : "") + ' <span class="sub">raises the far end approximately ' + fmt(r16(rpl.rise)) + "</span></span></label>" : "";
+    if (lvl === "note") {
+      if (rp) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
+        "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan " + (r16(si.max) <= RULES.point.maxSlopePerFt + 1e-9 ? "stays within code and " : "") + "drains properly.</p>" + fine + rampChk + "</div>";
+      return '<div class="steep note" role="note">' + fine + (autoOff ? rampChk : "") + "</div>";
     }
-    var rampOff = '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove ramp</button></div>';
-    if (!si.steep) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
-      "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan " + (r16(si.max) <= RULES.point.maxSlopePerFt + 1e-9 ? "stays within code and " : "") + "drains properly.</p>" + (tileMsg || "") +
-      '<p class="steep-fine">Code compliance: ' + codeRangeText() + ". This drawing: about " + perFtText(si.max) + ".<br>Approx. rise: " + fmt(r16(rp.rise)) + " &middot; Approx. thickness: " + fmt(r16(t2().finishedHeight)) + "<br>Flat spots are removed for ramp additions.</p>" + rampOff + "</div>";
-    var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
-    var mv = dragging ? null : steepMove(), fix = "";
-    if (mv && rp && !mv.ramp && mv.v > si.max - 0.125) mv = null;   // with the ramp on, only suggest a move that clearly beats it
-    if (mv && mv.ok) {
-      var b1 = mv.di ? "D3" : "D1", b2 = mv.di ? "D4" : "D2";
-      fix = '<div class="steep-row"><button type="button" class="btn small" data-steepmove>Move ' + (two ? "drain " + (mv.di + 1) : "the drain") + " to " + b1 + " " + fmt(mv.x) + ", " + b2 + " " + fmt(mv.y) + "</button>" + '<span class="sub">recommended</span>' + "</div>";
-    } else if (mv) {
-      fix = two ? "<p>Move both drains toward the middle of each half.</p>" : "<p>Moving the drain won\u2019t fix this size.</p>";
-    }
-    var lin = '<div class="steep-row"><button type="button" class="btn small" data-steeplinear>Switch to a linear drain</button></div>';
-    var rpl = rampPlan(), ramp = "";
-    if (rp) ramp = rampOff;   // the ramp's facts are in the list at the top
-    else if (rpl) {
-      var keepW = state.point.ramp; state.point.ramp = true; var after = slopeFaces(rpl.widths, rpl.pRise).max; state.point.ramp = keepW;
-      ramp = '<div class="steep-row"><button type="button" class="btn small" data-ramp="1">' + (state.point.ramp === false ? "Add ramp back" : "Add a ramp") + '</button><span class="sub">raises the far end approximately ' + fmt(r16(rpl.rise)) + "</span></div>";
-    }
-    return '<div class="steep" role="group" aria-labelledby="steephead">' +
-      '<strong id="steephead">Too steep near the drain</strong>' +
-      '<ul class="steep-list"><li><strong>Code compliance:</strong> ' + codeRangeText() + " slope.</li>" +
-        "<li><strong>This drawing:</strong> about " + perFtText(si.max) + " (" + fmt(r16(t2().farHeight)) + " deep at the drain).</li>" +
-        (rp ? "<li><strong>Ramp included:</strong> raises one side approximately " + fmt(r16(rp.rise)) + " higher (" + fmt(r16(t2().finishedHeight)) + " total height).</li><li>Flat spots are removed for ramp additions.</li>" : "") + "</ul>" +
-      (rp ? ramp : "") + "<p><strong>Fix it:</strong></p>" + fix + (rp ? "" : ramp) + lin +
-      '<label class="check"><input type="checkbox" id="steepack"' + (si.acked ? " checked" : "") + "> <span>Keep my layout. I accept a floor steeper than code near the drain.</span></label>" +
+    var mv = !dragging ? steepMove() : null, moveTxt;
+    var mvAt = mv ? (mv.di ? pointPos2() : pointPos()) : null;
+    if (mv && mv.ok && Math.hypot(mv.x - mvAt.x, mv.y - mvAt.y) >= 0.25) moveTxt = "Move " + (two ? "drain " + (mv.di + 1) : "the drain") + " farther from the nearest wall, to about " + (mv.di ? "D3 " : "D1 ") + fmt(mv.x) + ", " + (mv.di ? "D4 " : "D2 ") + fmt(mv.y) + (mv.ramp && !rp ? " with a ramp" : "") + ".";
+    else moveTxt = two ? "Move the drains toward the middle of each half." : "Move the drain farther from the nearest wall.";
+    var head = lvl === "warn" ? "<strong>Warning:</strong> Drain area may be steep, not recommended." : "<strong>Important:</strong> Drain area may be steep, smaller tile is recommended.";
+    return '<div class="steep' + (lvl === "imp" ? " ok" : "") + '" role="group" aria-labelledby="steephead"><p id="steephead">' + head + "</p>" + fine +
+      '<p class="steep-sugg"><strong>Suggestions:</strong></p><ul class="steep-list"><li>' + moveTxt + "</li>" +
+        (rampChk ? '<li class="chk-li">' + rampChk + "</li>" : "") +
+        '<li><button type="button" class="linkbtn" data-steeplinear>Switch to a linear drain</button></li></ul>' +
+      '<label class="check"><input type="checkbox" id="steepack"' + (si.acked ? " checked" : "") + "> <span>Keep my layout. I approve these dimensions outside of code.</span></label>" +
       "</div>";
   }
   // Which drain measurements fall inside the suggested 10" from a wall: {x: left/right, y: back/front, any}
@@ -1500,7 +1502,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function pointProblems() {
     var p = pointLayoutProblems();
-    if (!p.length) { var si = steepInfo(); if (si.steep && !si.acked) p.push("<strong>Too steep near the drain.</strong> Move the drain, or accept the steeper slope in the note below."); }
+    if (!p.length) { var si = steepInfo(); if (si.steep && !si.acked) p.push("<strong>Drain area may be steep.</strong> Adjust the layout, or approve it in the box below the drawing."); }
     return p;
   }
   function linearProblems() {
@@ -2994,6 +2996,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
     });
     sbx.addEventListener("change", function (e) {
+      if (e.target.id === "steepramp") { P.ramp = e.target.checked; renderPoint(); refreshLive(); return; }
       if (e.target.id !== "steepack") return;
       P.steepAck = e.target.checked ? steepInfo().maxR : 0;
       refreshLive();
@@ -3129,7 +3132,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["Perimeter Flat Spot", flatText(), true]);
       var siC = steepInfo();
       if (t2().ramp) rows.push(["Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot. Approx. " + fmt(r16(t2().ramp.rise)) + " rise."]);
-      if (tileNote(siC.max)) rows.push(["Slope near drain", "Up to " + perFtText(siC.max) + "; smaller tile or mosaics recommended near the drain"]);
+      if (tileNote(siC.max)) rows.push(["Slope near drain", "Up to " + perFtText(siC.max) + "; smaller tile recommended near the drain" + (siC.acked ? " \u2014 customer approved" : "")]);
       if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + ") \u2014 " + "not recommended, " + (siC.acked ? "customer approved" : "pending customer approval")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
