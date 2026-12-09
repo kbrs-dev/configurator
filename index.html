@@ -172,11 +172,12 @@ p { margin: 0; }
 .steep.ok #steephead { color: var(--ink); }
 .steep.note { border: 1px solid var(--line); background: transparent; padding: 8px 12px; }
 .steep.note .steep-fine { margin-top: 0; }
+.steep + .steep { margin-top: 10px; }
 .steep #steephead strong { color: var(--bad); }
 .steep.ok #steephead strong { color: var(--accent); }
 .steep .ramp-chk { font-weight: 500; padding-top: 0; }
 .steep-list li.chk-li { list-style: none; margin-left: -22px; }
-.steep .ramp-chk input { accent-color: var(--accent); }
+.steep .check.ramp-chk input { accent-color: var(--accent); }
 .steep .ramp-chk .sub { color: var(--ink-2); font-weight: 400; }
 .steep-sugg { margin-top: 2px !important; }
 .cdlg { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(440px, calc(100% - 32px)); background: var(--surface); color: var(--ink); }
@@ -821,19 +822,20 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   //   over 1 1/2"/ft: "Warning", the customer must approve the layout to go on
   function steepHtml(dragging) {
     var si = steepInfo(), rp = rampOn(), lvl = si.steep ? "warn" : tileNote(si.max) ? "imp" : "note", two = twoDrains();
-    var fine = '<p class="steep-fine">Code compliance: ' + codeRangeText() + ". This drawing: about " + perFtText(si.max) + ", " + fmt(r16(t2().farHeight)) + " deep at the drain." +
-      (rp ? "<br>Ramp included: raises one side approximately " + fmt(r16(rp.rise)) + " higher (" + fmt(r16(t2().finishedHeight)) + " total height). Flat spots are removed for ramp additions." : "") + "</p>";
+    // always on top: the code range and this drawing, as a quiet note; any extra note or warning goes in its own box below
+    var code = '<div class="steep note" role="note"><p class="steep-fine">Code compliance: ' + codeRangeText() + ". Your layout: about " + perFtText(si.max) + ", " + fmt(r16(t2().farHeight)) + " deep at the drain.</p></div>";
+    var rampFine = rp ? '<p class="steep-fine">Ramp included: raises one side approximately ' + fmt(r16(rp.rise)) + " higher (" + fmt(r16(t2().finishedHeight)) + " total height). Flat spots are removed for ramp additions.</p>" : "";
     var rpl = rp || rampPlan(), autoOff = state.point.ramp === false && rampAuto();
     var rampChk = rpl ? '<label class="check ramp-chk"><input type="checkbox" id="steepramp"' + (rp ? " checked" : "") + "> <span>" + (rp ? "Ramp included" : "Add a ramp") +
       (rampAuto() ? " (recommended)" : "") + ' <span class="sub">raises the far end approximately ' + fmt(r16(rpl.rise)) + "</span></span></label>" : "";
     if (lvl === "note") {
-      if (rp) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
-        "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan " + (r16(si.max) <= RULES.point.maxSlopePerFt + 1e-9 ? "stays within code and " : "") + "drains properly.</p>" + fine + rampChk + "</div>";
-      return '<div class="steep note" role="note">' + fine + (autoOff ? rampChk : "") + "</div>";
+      if (rp) return code + '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
+        "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan " + (r16(si.max) <= RULES.point.maxSlopePerFt + 1e-9 ? "stays within code and " : "") + "drains properly.</p>" + rampFine + rampChk + "</div>";
+      return code + (autoOff ? '<div class="steep ok" role="group">' + rampChk + "</div>" : "");
     }
-    var moveTxt = two ? "Move the drains farther from the nearest wall(s)." : "Move the drain farther from the nearest wall(s)."; 
+    var moveTxt = two ? "Move the drains farther from the nearest wall(s)." : "Move the drain farther from the nearest wall(s).";
     var head = lvl === "warn" ? "<strong>Warning:</strong> Drain area may be steep, not recommended." : "<strong>Important:</strong> Drain area may be steep, smaller tile is recommended.";
-    return '<div class="steep' + (lvl === "imp" ? " ok" : "") + '" role="group" aria-labelledby="steephead"><p id="steephead">' + head + "</p>" + fine +
+    return code + '<div class="steep' + (lvl === "imp" ? " ok" : "") + '" role="group" aria-labelledby="steephead"><p id="steephead">' + head + "</p>" + rampFine +
       '<p class="steep-sugg"><strong>Suggestions:</strong></p><ul class="steep-list"><li>' + moveTxt + "</li>" +
         (rampChk ? '<li class="chk-li">' + rampChk + "</li>" : "") +
         '<li><button type="button" class="linkbtn" data-steeplinear>Switch to a linear drain</button></li></ul>' +
