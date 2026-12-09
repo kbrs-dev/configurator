@@ -795,7 +795,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var rampOff = '<div class="steep-row"><button type="button" class="btn small" data-ramp="0">Remove ramp</button></div>';
     if (!si.steep) return '<div class="steep ok" role="group" aria-labelledby="steephead"><strong id="steephead">Ramp recommended</strong>' +
       "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan stays within code and drains properly.</p>" +
-      '<p class="steep-fine">Approx. rise: ' + fmt(r16(rp.rise)) + " &middot; Approx. thickness: " + fmt(r16(t2().finishedHeight)) + "</p>" + rampOff + "</div>";
+      '<p class="steep-fine">Approx. rise: ' + fmt(r16(rp.rise)) + " &middot; Approx. thickness: " + fmt(r16(t2().finishedHeight)) + "<br>Flat spots are removed for ramp additions.</p>" + rampOff + "</div>";
     var two = twoDrains(), lim = fmt(RULES.point.maxSlopePerFt);
     var mv = dragging ? null : steepMove(), fix = "";
     if (mv && rp && !mv.ramp && mv.v > si.max - 0.125) mv = null;   // with the ramp on, only suggest a move that clearly beats it
