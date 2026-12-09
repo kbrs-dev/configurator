@@ -629,7 +629,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       for (var i = 0; i < m; i++) {
         var A = rg.pts[i], B = rg.pts[(i + 1) % m], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
         if (len < 2 || (onRidge(A) && onRidge(B))) continue;
-        var run = Math.max(0.25, segDist(rg.d.x, rg.d.y, A, B) - h), per = rise / run * 12, mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], nm = "";
+        var cRun = segDist(rg.d.x, rg.d.y, A, B), run = Math.max(0.25, cRun - h), per = rise / run * 12, mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], nm = "";
         S.forEach(function (q) { if (!nm && edgeDist(q.pts, mid[0], mid[1]) <= wMax + 0.01) nm = "front of " + q.label; });
         if (!nm) {
           var dx = (B[0] - A[0]) / len, dy = (B[1] - A[1]) / len, bj = -1, bd = Infinity;
@@ -637,11 +637,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           nm = bj < 0 ? "angled side" : wallName(bj);
         }
         var key = di + "|" + nm;
-        if (!byWall[key] || per > byWall[key].perFt) byWall[key] = { drain: di, wall: nm, run: run, perFt: per, pct: rise / run * 100, a: A, b: B, d: rg.d };
+        if (!byWall[key] || per > byWall[key].perFt) byWall[key] = { drain: di, wall: nm, run: run, perFt: per, pct: rise / run * 100, perFtC: rise / Math.max(0.25, cRun) * 12, a: A, b: B, d: rg.d };
       }
     });
     var faces = Object.keys(byWall).map(function (kk) { return byWall[kk]; }).sort(function (a, b) { return b.perFt - a.perFt; });
-    return { rise: rise, faces: faces, max: faces.length ? faces[0].perFt : 0 };
+    // max: CAD slope, measured to the edge of the drain recess (where the cut ends; the ramp works from this).
+    // maxC: the same face measured to the drain center, the way customers and inspectors measure. Customer numbers and
+    // the note / Important / Warning levels use maxC.
+    return { rise: rise, faces: faces, max: faces.length ? faces[0].perFt : 0, maxC: faces.length ? faces[0].perFtC : 0 };
   }
   var slopeMemo = {}, slopeMemoN = 0;
   function slopeFaces(ws, riseOver) {
@@ -665,7 +668,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function steepLimit() { return RULES.point.steepRedSlope; }
   function tileNote(v) { return r16(v) > RULES.point.tileNoteSlope + 1e-9 && !tooSteep(v); }   // the blue "smaller tile" level
   function tooSteep(v) { return r16(v) > steepLimit() + 1e-9; }   // judged on the 1/16" value we show, so a hair over never turns red
-  function steepAt(base) { return state.drain === "point" && tooSteep(slopeFaces(widthsAt(base)).max); }
+  function steepAt(base) { return state.drain === "point" && tooSteep(slopeFaces(widthsAt(base)).maxC); }
   function r16(v) { return Math.round(v * 16) / 16; }
   // The current floor: steep faces only, plus whether the customer accepted it
   // The smallest far-end ramp that drops the pyramid into a lower T2 tier: {j, R, flat, run, perFt, rise, widths, row} or null.
@@ -711,7 +714,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     rampMemo = { key: key, val: val };
     return val;
   }
-  function steepNoRamp() { var v = state.drain === "point" ? slopeFaces(flatWidths()).max : 0; return tooSteep(v) || tileNote(v); }   // a ramp is offered from the "Important" level up
+  function steepNoRamp() { var v = state.drain === "point" ? slopeFaces(flatWidths()).maxC : 0; return tooSteep(v) || tileNote(v); }   // a ramp is offered from the "Important" level up
   // The ramp counts only while the customer chose it and the pan would be too steep without it
   function rampAuto() {   // the KBRS rule: long run + drain close to a wall = ramp the far end
     if (state.drain !== "point" || !drainNearWall()) return false;
@@ -728,8 +731,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function slopeWidths() { var r = rampOn(); return r ? r.widths : flatWidths(); }   // the pyramid's edge: the flat spot line, or the ramp line on that side
   function steepInfo() {
-    var rpS = rampOn(), F = slopeFaces(slopeWidths(), rpS ? rpS.pRise : 0), list = F.faces.filter(function (f) { return tooSteep(f.perFt); }), mx = r16(F.max);
-    return { steep: list.length > 0, faces: list, rise: F.rise, max: F.max, maxR: mx, acked: +state.point.steepAck > 0 && +state.point.steepAck >= mx - 1e-9 };
+    var rpS = rampOn(), F = slopeFaces(slopeWidths(), rpS ? rpS.pRise : 0), list = F.faces.filter(function (f) { return tooSteep(f.perFtC); }), mx = r16(F.maxC);
+    return { steep: list.length > 0, faces: list, rise: F.rise, max: F.maxC, maxEdge: F.max, maxR: mx, acked: +state.point.steepAck > 0 && +state.point.steepAck >= mx - 1e-9 };
   }
   function pctOf(v) { return Math.round(v / 12 * 100) + "%"; }   // grade: 1/4" per foot = 2%, 1/2" per foot = 4%
   function perFtText(v) { return fmt(r16(v)) + " per foot (" + pctOf(r16(v)) + ")"; }
@@ -752,7 +755,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (!inPoly(PL, x, y) || drainTooClose(x, y)) return Infinity;
       if (other && Math.hypot(other.x - x, other.y - y) < gapNeed - 1e-9) return Infinity;
       if (di) { P.x2 = x; P.y2 = y; } else { P.x = x; P.y = y; }
-      return slopeFacesRaw(widthsAt(P.flatCustom ? P.flat : RULES.point.nearWallFlat)).max;
+      return slopeFacesRaw(widthsAt(P.flatCustom ? P.flat : RULES.point.nearWallFlat)).maxC;
     };
     var xs = PL.map(function (q) { return q[0]; }), ys = PL.map(function (q) { return q[1]; });
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
@@ -777,7 +780,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var keepRamp = P.ramp;
       var at = function (x, y) {
         var v0 = test(x, y); if (v0 === Infinity) return { v: Infinity };
-        P.ramp = true; var rpv = rampPlan(), v1 = rpv ? slopeFacesRaw(rpv.widths, rpv.pRise).max : Infinity; P.ramp = keepRamp;
+        P.ramp = true; var rpv = rampPlan(), v1 = rpv ? slopeFacesRaw(rpv.widths, rpv.pRise).maxC : Infinity; P.ramp = keepRamp;
         return { v: Math.min(v0, v1), ramp: v1 < v0 };
       };
       [[T.x, T.y], [T.x, cur.y], [cur.x, T.y]].forEach(function (tg) {
@@ -3218,7 +3221,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         ["Finished height", finishedText(t, n4) ],
         ["Shape", t.ramp || t.surfaceDown > 1e-4 ? "Shape the material boundary" + (t.surfaceDown > 1e-4 ? ", model " + n4(t.surfaceDown) + " below the top of the material" : "") : "Shape the selected sloped area"],
         ["Slope rise", n3(Math.round(t.rise * 10000) / 10000) + "\u2033" + (t.trueWhy ? " (true slope: " + n3(Math.round(t.run * 1000) / 1000) + "\u2033 run \u00f7 12 \u00d7 " + DT().trueSlope + ", " + t.trueWhy + ")" : " (" + t.code + " table, 2% nominal)")],
-      ]).concat(t.ramp ? [["Far-end ramp", "Tilt " + RULES.ramp.tiltDeg + "\u00b0 (" + n3(Math.round(t.ramp.perFt * 10000) / 10000) + "\u2033/ft) at the ramp end (shaded on the drawing): ramp line " + n3(t.ramp.R) + "\u2033 from the wall, ramp run " + n3(t.ramp.run) + "\u2033 (" + (t.ramp.flat > 0 ? "from the " + n3(t.ramp.flat) + "\u2033 flat spot requested at the wall" : "no flat spot at the wall or along the side walls") + "), ramp rise " + n3(Math.round(t.ramp.rise * 10000) / 10000) + "\u2033. Pyramid to the ramp line uses the rise above; far wall " + n3(Math.round(t.farHeight * 10000) / 10000) + "\u2033 above the zero plane"]] : []).concat(steepInfo().steep ? [["Steep faces", steepInfo().faces.map(function (f) { return (twoDrains() ? "Drain " + (f.drain + 1) + ", " : "") + "red area: " + n3(t.rise) + "\u2033 over " + n3(Math.round(f.run * 1000) / 1000) + "\u2033 = " + (Math.round(f.perFt * 100) / 100) + "\u2033/ft (" + Math.round(f.pct) + "%)"; }).join("; ") + (steepInfo().acked ? " \u2014 customer approved" : " \u2014 pending customer approval")]] : []).concat([
+      ]).concat(t.ramp ? [["Far-end ramp", "Tilt " + RULES.ramp.tiltDeg + "\u00b0 (" + n3(Math.round(t.ramp.perFt * 10000) / 10000) + "\u2033/ft) at the ramp end (shaded on the drawing): ramp line " + n3(t.ramp.R) + "\u2033 from the wall, ramp run " + n3(t.ramp.run) + "\u2033 (" + (t.ramp.flat > 0 ? "from the " + n3(t.ramp.flat) + "\u2033 flat spot requested at the wall" : "no flat spot at the wall or along the side walls") + "), ramp rise " + n3(Math.round(t.ramp.rise * 10000) / 10000) + "\u2033. Pyramid to the ramp line uses the rise above; far wall " + n3(Math.round(t.farHeight * 10000) / 10000) + "\u2033 above the zero plane"]] : []).concat(steepInfo().steep ? [["Steep faces", steepInfo().faces.map(function (f) { return (twoDrains() ? "Drain " + (f.drain + 1) + ", " : "") + "red area: " + n3(t.rise) + "\u2033 over " + n3(Math.round(f.run * 1000) / 1000) + "\u2033 = " + (Math.round(f.perFt * 100) / 100) + "\u2033/ft (" + Math.round(f.pct) + "%) to the drain edge; shown to the customer as " + (Math.round(f.perFtC * 100) / 100) + "\u2033/ft to the drain center"; }).join("; ") + (steepInfo().acked ? " \u2014 customer approved" : " \u2014 pending customer approval")]] : []).concat([
         ["Zero plane height", n3(Math.round(t.zeroPlane * 10000) / 10000) + "\u2033" + (t.custom ? " (set by the requested thickness to keep the slope)" : "") +
           (t.tooThick ? " \u2014 NEEDS REVIEW: under the " + t.code + " minimum " + n3(T.minZeroPlane) + "\u2033; no " + t.code + " thickness covers this slope" : "") +
           (t.zeroPlane > T.zeroPlane + 1e-4 ? " (above the " + n3(T.zeroPlane) + "\u2033 standard so the perimeter stays the full " + n3(t.thickness) + "\u2033; recess cut adjusted to match)" : "") +
@@ -3361,7 +3364,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["slope_rise_in", n3(Math.round(tt.rise * 10000) / 10000)]);
       rows.push(["slope_method", tt.trueWhy ? "true slope (" + tt.trueWhy + ")" : tt.code + " table"]);
       var siS = steepInfo();
-      rows.push(["steepest_slope_in_per_ft", (Math.round(steepInfo().max * 1000) / 1000).toString()]);
+      rows.push(["steepest_slope_in_per_ft", (Math.round(steepInfo().maxEdge * 1000) / 1000).toString() + " (CAD, to drain edge)"]);
+      rows.push(["steepest_slope_center_in_per_ft", (Math.round(steepInfo().max * 1000) / 1000).toString() + " (shown to customer, to drain center)"]);
       if (tt.ramp) {
         rows.push(["ramp_line_from_wall_in", n3(tt.ramp.R)]);
         rows.push(["ramp_tilt_deg", RULES.ramp.tiltDeg]);
