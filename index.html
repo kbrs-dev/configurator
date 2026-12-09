@@ -2113,7 +2113,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
     }
 
-    if (targetId === "intplan" && state.drain === "point") out.push(heightMarks(X, Y, s, RAMP));
+    if (targetId === "formplan" && showInternal && state.drain === "point") out.push(heightMarks(X, Y, s, RAMP));
     out.push("</g>");
     // order form: a red L marks the drawing's origin for CAD (bottom-left corner of the drawing as shown)
     if (targetId) {
@@ -3237,8 +3237,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["Tile Required", pr.pieces + " Pieces \u2014 " + pr.pieceSizes.map(pz).join(", ") + " (tile line" + (pr.tileAts.length > 1 ? "s" : "") + " at " + pr.tileAts.map(function (c) { return tileFromL(pr.axis, c).replace(" from the red L", ""); }).join(", ") + " from the red L" + (pr.tileMoved ? "; moved off even to clear the drain" : "") + ")" + (/needs review/.test(pr.note || "") ? " \u2014 a piece still doesn\u2019t fit the machine; needs review" : "")]);
     } else if (pr.pieces > 1) rows.push(["Pieces", pr.pieces + (pr.note ? " \u2014 " + pr.note : "")]);
     else if (pr.note) rows.push(["Shipping", pr.note]);
-    var hd = state.drain === "point" ? '<div class="form-drawing wide"><svg id="intplan" viewBox="0 0 400 300" role="img" aria-label="Internal drawing with heights"></svg></div>' +
-      '<p class="hint">Heights above the drain (zero plane ' + n3(Math.round(t2().zeroPlane * 10000) / 10000) + '\u2033).' + (t2().ramp ? " Blue: the far wall, raised by the ramp; \u0394 = rise from the ramp line to that wall." : " The perimeter is level.") + "</p>" : "";
+    var hd = state.drain === "point" ? '<p class="hint">Drawing above: heights above the drain (zero plane ' + n3(Math.round(t2().zeroPlane * 10000) / 10000) + '\u2033).' + (t2().ramp ? " Blue: the far wall, raised by the ramp; \u0394 = rise from the ramp line to that wall." : " The perimeter is level.") + "</p>" : "";
     return '<section class="internal"><h3>Internal: CAD and production <small>Not shown to customers</small></h3>' + hd +
       '<table class="form-table">' + rows.map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + r[1] + "</td></tr>"; }).join("") + "</table>" + extra + aspireNotes() + "</section>";
   }
@@ -3308,7 +3307,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div class="form-notes"><strong>Notes:</strong> ' + customerNotes().join(" ") + "</div></div>" +
       (showInternal ? internalHtml() + internalNotesHtml() : "");
     drawPlan("form", false, "formplan");
-    if (document.getElementById("intplan")) drawPlan("form", false, "intplan");
   }
   function openForm() { $sheet.hidden = false; renderOrderForm(); document.body.style.overflow = "hidden"; document.getElementById("closesheet").focus(); }
   function closeForm() { $sheet.hidden = true; document.body.style.overflow = ""; $form.focus(); }
