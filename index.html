@@ -3131,8 +3131,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (twoDrains()) rows.push(["Drains", "2"]);
       rows.push(["Perimeter Flat Spot", flatText(), true]);
       var siC = steepInfo();
-      if (t2().ramp) rows.push(["Ramp", "Far end gently raised " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot over the last " + fmt(t2().ramp.R) + "; that end sits approximately " + fmt(r16(t2().ramp.rise)) + " higher than the rest"]);
-      if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot) \u2014 " + (siC.acked ? "accepted by customer" : "not accepted")]);
+      if (t2().ramp) rows.push(["Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot. Approx. " + fmt(r16(t2().ramp.rise)) + " rise."]);
+      if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot) \u2014 " + "not recommended, " + (siC.acked ? "customer approved" : "pending customer approval")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
       rows.push(["Finished height", finishedText(t2(), fmtDec), true]);
@@ -3419,7 +3419,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Drain", drainLine, drainSub, stepIndex("location")) +
             row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
-            (state.drain === "point" && t2().ramp ? row("Ramp", "Far end gently raised " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot over the last " + fmt(t2().ramp.R), "that end sits approximately " + fmt(r16(t2().ramp.rise)) + " higher than the rest", stepIndex("location")) : "") +
+            (state.drain === "point" && t2().ramp ? row("Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot", "Approx. " + fmt(r16(t2().ramp.rise)) + " rise", stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
             row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall")) : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
           "</dl>" +
