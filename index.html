@@ -174,6 +174,8 @@ p { margin: 0; }
 .steep.note .steep-fine { margin-top: 0; line-height: 1.3; }
 .steep.note { gap: 0; }
 .layout-slope { line-height: 1.35; }
+.steep .check.show-slopes { font-size: 11px; font-weight: 400; color: var(--ink-2); padding-top: 4px; gap: 6px; }
+.steep .check.show-slopes input { accent-color: var(--accent); width: 14px; height: 14px; }
 .layout-slope { font-size: 12px; font-weight: 400; }
 .steep.note .steep-fine { font-size: 10px; }
 .steep + .steep { margin-top: 10px; }
@@ -827,7 +829,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function steepHtml(dragging) {
     var si = steepInfo(), rp = rampOn(), lvl = si.steep ? "warn" : tileNote(si.max) ? "imp" : "note", two = twoDrains();
     // always on top: the code range and this drawing, as a quiet note; any extra note or warning goes in its own box below
-    var code = '<div class="steep note" role="note"><p class="layout-slope">Your layout: about ' + perFtText(si.max) + " at the shortest drain-to-wall distance, " + fmt(r16(t2().farHeight)) + ' deep at the drain.</p><p class="steep-fine">Code compliance: ' + codeRangeText() + ".</p></div>";
+    var code = '<div class="steep note" role="note"><p class="layout-slope">Your layout: about ' + perFtText(si.max) + " at the shortest drain-to-wall distance, " + fmt(r16(t2().farHeight)) + ' deep at the drain.</p><p class="steep-fine">Code compliance: ' + codeRangeText() + '.</p><label class="check show-slopes"><input type="checkbox" id="showslopes"' + (state.showSlopes ? " checked" : "") + "> <span>Show slope on all sides</span></label></div>";
     var rampFine = rp ? '<p class="steep-fine">Ramp included: raises one side approximately ' + fmt(r16(rp.rise)) + " higher (" + fmt(r16(t2().finishedHeight)) + " total height). Flat spots are removed for ramp additions.</p>" : "";
     var rpl = rp || rampPlan(), autoOff = state.point.ramp === false && rampAuto();
     var rampChk = rpl ? '<label class="check ramp-chk"><input type="checkbox" id="steepramp"' + (rp ? " checked" : "") + "> <span>" + (rp ? "Ramp included" : "Add a ramp") +
@@ -1919,6 +1921,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var roomR = (RAMP.R - rampVisF) * s - 6 * k, chw = 5.6 * k;   // the label shortens to fit the strip
       if (lbl.length * chw > roomR) lbl = "RAMP";
       if (lbl.length * chw <= roomR) out.push(vertR ? tag(X(mc[0]), Y(mc[1]) + 3 * k, lbl, la3) : tagV(X(mc[0]), Y(mc[1]), lbl, la3));
+      if (mode === "drain" && state.showSlopes) {   // the ramp's own slope
+        var rv = r16(RAMP.perFt), rl = fmt(rv) + "/ft \u00b7 " + pctOf(rv), la4 = la3.replace('fill="var(--accent)"', 'fill="var(--ink)" font-weight="600"');
+        out.push(vertR ? tag(X(mc[0]), Y(mc[1]) + 15 * k, rl, la4) : tagV(X(mc[0]) + 12 * k, Y(mc[1]), rl, la4));
+      }
     }
     // ridge: with two drains, the high line halfway between them
     var RIDGE = state.drain === "point" && mode !== "size" ? ridgeLine(FLv) : null;
@@ -2004,6 +2010,20 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         out.push('<polygon points="' + [[f.d.x, f.d.y], f.a, f.b].map(function (q) { return X(q[0]) + "," + Y(q[1]); }).join(" ") + '" fill="var(--bad)" fill-opacity="0.13" stroke="none"/>');
         out.push('<line x1="' + X(f.a[0]) + '" y1="' + Y(f.a[1]) + '" x2="' + X(f.b[0]) + '" y2="' + Y(f.b[1]) + '" stroke="var(--bad)" stroke-width="' + 2 * k + '"/>');
       });
+      // "Show slope on all sides": each side's slope (to the drain center, as customers see it), a third of the way in from its edge
+      if (mode === "drain" && state.showSlopes && !pointLayoutProblems().length) {
+        var rpL = rampOn(), FL = slopeFaces(slopeWidths(), rpL ? rpL.pRise : 0), sa = 'font-family="var(--font-mono)" font-size="' + 9 * k + '" font-weight="600" text-anchor="middle" fill="var(--ink)"';
+        sa = sa.replace('font-size="' + 9 * k + '"', 'font-size="' + 8 * k + '"');
+        FL.faces.forEach(function (f) {
+          var mx = (f.a[0] + f.b[0]) / 2, my = (f.a[1] + f.b[1]) / 2, v = r16(f.perFtC);
+          var sx = X(f.d.x) - X(mx), sy = Y(f.d.y) - Y(my), sl = Math.hypot(sx, sy) || 1, room = sl - (drainHalf() * s + 6 * k);
+          // two short lines (% over per foot); a side too narrow for them gets its label just outside its wall
+          var cx, cy;
+          if (room >= 30 * k) { cx = X(mx) + sx * 0.42; cy = Y(my) + sy * 0.42; }
+          else { cx = X(mx) - sx / sl * 13 * k; cy = Y(my) - sy / sl * 13 * k; }
+          out.push(tag(cx, cy - 1 * k, pctOf(v), sa) + tag(cx, cy + 8 * k, fmt(v) + "/ft", sa.replace('font-weight="600"', 'font-weight="400"')));
+        });
+      }
       drainList().forEach(function (p, di) {
       var px = X(p.x), py = Y(p.y), DM = drainModel(), r = Math.max(DM.outer.size / 2 * s, 7 * k);
       var lane = di * 32 * k, b1 = di ? "D3" : "D1", b2 = di ? "D4" : "D2", dc = di ? "var(--drain2)" : "var(--accent)";   // drain 1 blue, drain 2 forest green
@@ -3002,6 +3022,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       }
     });
     sbx.addEventListener("change", function (e) {
+      if (e.target.id === "showslopes") { state.showSlopes = e.target.checked; save(); drawPlan("drain", true); return; }
       if (e.target.id === "steepramp") { P.ramp = e.target.checked; renderPoint(); refreshLive(); return; }
       if (e.target.id !== "steepack") return;
       P.steepAck = e.target.checked ? steepInfo().maxR : 0;
