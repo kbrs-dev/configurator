@@ -2017,18 +2017,22 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         FL.faces.forEach(function (f) {
           var mx = (f.a[0] + f.b[0]) / 2, my = (f.a[1] + f.b[1]) / 2, v = r16(f.perFtC);
           var sx = X(f.d.x) - X(mx), sy = Y(f.d.y) - Y(my), sl = Math.hypot(sx, sy) || 1, room = sl - (drainHalf() * s + 6 * k);
-          // two short lines (% over per foot); a side too narrow for them gets its label just outside its wall
-          if (room >= 30 * k) {
+          var fa = tooSteep(f.perFtC) ? sa.replace('fill="var(--ink)"', 'fill="var(--bad)"') : sa, fb = fa.replace('font-weight="600"', 'font-weight="400"');
+          var l1 = pctOf(v), l2 = fmt(v) + "/ft";
+          if (room >= 30 * k) {   // two short lines (% over per foot), part way in from the wall
             var cx = X(mx) + sx * 0.42, cy = Y(my) + sy * 0.42;
-            out.push(tag(cx, cy - 1 * k, pctOf(v), sa) + tag(cx, cy + 8 * k, fmt(v) + "/ft", sa.replace('font-weight="600"', 'font-weight="400"')));
-          } else {
-            // a narrow side: one line running along its wall, partway in, and off to one side of the drain's guide lines
-            var ex = X(f.b[0]) - X(f.a[0]), ey = Y(f.b[1]) - Y(f.a[1]), el = Math.hypot(ex, ey) || 1, ang = Math.atan2(ey, ex) * 180 / Math.PI;
-            if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
-            var txt = pctOf(v) + " \u00b7 " + fmt(v) + "/ft", sh = 0.22;
-            if (txt.length * 5 * k > el * 0.5) { txt = pctOf(v); sh = 0; }   // a short wall too: just the percentage, centered
-            var px = X(mx) + sx * 0.45 + ex * sh, py = Y(my) + sy * 0.45 + ey * sh;
-            out.push('<g transform="translate(' + px + " " + py + ") rotate(" + ang + ')">' + tag(0, 3 * k, txt, sa) + "</g>");
+            out.push(tag(cx, cy - 1 * k, l1, fa) + tag(cx, cy + 8 * k, l2, fb));
+            return;
+          }
+          // a narrow side: the same two lines, level like the others, tucked against its wall and off to one side of the drain
+          var nx = sx / sl, ny = sy / sl, ex = X(f.b[0]) - X(f.a[0]), ey = Y(f.b[1]) - Y(f.a[1]);
+          var px = X(mx) + ex * 0.25 + nx * 4 * k, py = Y(my) + ey * 0.25 + ny * 4 * k;
+          if (Math.abs(nx) >= Math.abs(ny)) {   // a side wall: text starts at the wall and reads inward
+            var an = nx > 0 ? 'text-anchor="start"' : 'text-anchor="end"';
+            out.push(tag(px, py - 1 * k, l1, fa.replace('text-anchor="middle"', an)) + tag(px, py + 8 * k, l2, fb.replace('text-anchor="middle"', an)));
+          } else {                               // a top or bottom wall: centered, just inside it
+            var y1 = ny > 0 ? py + 7 * k : py - 12 * k;
+            out.push(tag(px, y1, l1, fa) + tag(px, y1 + 9 * k, l2, fb));
           }
         });
       }
