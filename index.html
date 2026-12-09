@@ -2018,10 +2018,18 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           var mx = (f.a[0] + f.b[0]) / 2, my = (f.a[1] + f.b[1]) / 2, v = r16(f.perFtC);
           var sx = X(f.d.x) - X(mx), sy = Y(f.d.y) - Y(my), sl = Math.hypot(sx, sy) || 1, room = sl - (drainHalf() * s + 6 * k);
           // two short lines (% over per foot); a side too narrow for them gets its label just outside its wall
-          var cx, cy;
-          if (room >= 30 * k) { cx = X(mx) + sx * 0.42; cy = Y(my) + sy * 0.42; }
-          else { cx = X(mx) - sx / sl * 13 * k; cy = Y(my) - sy / sl * 13 * k; }
-          out.push(tag(cx, cy - 1 * k, pctOf(v), sa) + tag(cx, cy + 8 * k, fmt(v) + "/ft", sa.replace('font-weight="600"', 'font-weight="400"')));
+          if (room >= 30 * k) {
+            var cx = X(mx) + sx * 0.42, cy = Y(my) + sy * 0.42;
+            out.push(tag(cx, cy - 1 * k, pctOf(v), sa) + tag(cx, cy + 8 * k, fmt(v) + "/ft", sa.replace('font-weight="600"', 'font-weight="400"')));
+          } else {
+            // a narrow side: one line running along its wall, partway in, and off to one side of the drain's guide lines
+            var ex = X(f.b[0]) - X(f.a[0]), ey = Y(f.b[1]) - Y(f.a[1]), el = Math.hypot(ex, ey) || 1, ang = Math.atan2(ey, ex) * 180 / Math.PI;
+            if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+            var txt = pctOf(v) + " \u00b7 " + fmt(v) + "/ft", sh = 0.22;
+            if (txt.length * 5 * k > el * 0.5) { txt = pctOf(v); sh = 0; }   // a short wall too: just the percentage, centered
+            var px = X(mx) + sx * 0.45 + ex * sh, py = Y(my) + sy * 0.45 + ey * sh;
+            out.push('<g transform="translate(' + px + " " + py + ") rotate(" + ang + ')">' + tag(0, 3 * k, txt, sa) + "</g>");
+          }
         });
       }
       drainList().forEach(function (p, di) {
