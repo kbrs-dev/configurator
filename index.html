@@ -346,8 +346,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       suggestFromWall: 10,    // suggested minimum, drain center to any wall (KBRS); closer turns the measurement red
       nearWallFlat: 0.5,      // standard flat spot when the drain is closer than that, or when the floor would be too steep
       maxSlopePerFt: 0.5,     // plumbing code (IPC 417.5.2 / IRC P2709.1): shower floors slope 1/4" to 1/2" per foot. Steeper needs the customer's OK.
-      steepOverCentered: 0.125, // small pans run past 1/2" per foot even centered (the T2 rise is at least 15/16"), so warn only when a side is
-                              // also this much (per foot) steeper than the same pan with the drain centered. PLACEHOLDER (to confirm with KBRS)
+      steepOverCentered: 0.25,  // small pans run past 1/2" per foot even centered (KBRS's standard pyramid: about 5/8" per foot on a 36" wide pan),
+                              // so warn only when a side is also more than this much (per foot) steeper than the same pan with the drain centered.
+                              // Kept generous on purpose: the red warning is alarming, so it only shows when a layout is clearly worse than standard.
       minEdgeToWall: 2,       // PLACEHOLDER: drain edge to wall, past the flat spot
       minDrainGap: 12         // PLACEHOLDER: two drains: edge to edge at least this far apart
     },
@@ -652,7 +653,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return v;
   }
   function steepLimit() { return Math.max(RULES.point.maxSlopePerFt, centeredSlope() + RULES.point.steepOverCentered); }
-  function tooSteep(v) { return v > steepLimit() + 1e-9; }
+  function tooSteep(v) { return r16(v) > steepLimit() + 1e-9; }   // judged on the 1/16" value we show, so a hair over never turns red
   function steepAt(base) { return state.drain === "point" && tooSteep(slopeFaces(widthsAt(base)).max); }
   function r16(v) { return Math.round(v * 16) / 16; }
   // The current floor: steep faces only, plus whether the customer accepted it
@@ -1211,7 +1212,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var cuts = shipCuts(), add = RULES.shipping.cutAllowance * cuts.length;
       if (ax === "w") res.blankW += add; else res.blankD += add;
       res.pieces = cuts.length + 1;
-      res.note = (cuts.length > 1 ? "Shipping cuts " : "Shipping cut ") + cuts.map(function (c) { return fmt(c); }).join(", ") + " from the " + (ax === "w" ? "left" : "back") + " wall. " +
+      res.note = (cuts.length > 1 ? "Shipping cuts " : "Shipping cut ") + cuts.map(function (c) { return fmt(c); }).join(", ") + " along " + (ax === "w" ? "A, from the D1" : "B, from the D2") + " edge. " +
         fmt(add) + " added to the " + (ax === "w" ? "width" : "depth") + " of the drawing (1/2\u2033 per cut)." + (cuts.some(function (c) { return !cutClear(c); }) ? " A cut is close to the drain; needs review." : "");
     } else if (shipOversize()) {
       res.note = "Ships in one piece as an OVERSIZED package (over the carrier limit); customer chose not to cut.";
@@ -1277,6 +1278,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return out;
   }
   function shipPos() { return shipCuts()[0]; }
+  // Cuts are measured along the long side (A = width, B = depth) from the same edge D1 / D2 is measured from,
+  // so the wording never depends on which way the drawing is turned
+  function cutRef() { return longAxis() === "w" ? { ax: "A", d: "D1" } : { ax: "B", d: "D2" }; }
   function shipCuts() {   // every shipping cut, from the left / back wall
     if (!state.ship.cut || mustSplit()) return [];
     var S = state.ship, n = shipPieceCount();
@@ -2773,12 +2777,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   // Cut controls (drain step "d", shipping step "s"): pieces, recommended or set positions, one field per cut
   function shipControls(px) {
-    var S = state.ship, n = shipPieceCount(), cuts = shipCuts(), wallWord = longAxis() === "w" ? "left wall" : "back wall";
+    var S = state.ship, n = shipPieceCount(), cuts = shipCuts(), cr = cutRef();
     return '<div class="group" data-shipctl="' + px + '"><span class="label">Shipping cut</span>' +
       '<div class="pieces-row"><span>Pieces</span><button type="button" class="step-btn" data-shipn="-1" aria-label="One less piece"' + (n <= 2 ? " disabled" : "") + '>\u2212</button>' +
         "<strong>" + n + '</strong><button type="button" class="step-btn" data-shipn="1" aria-label="One more piece"' + (n >= RULES.shipping.maxPieces ? " disabled" : "") + ">+</button></div>" +
       seg(px + "shippos", [{ id: "yes", name: "Recommended", desc: n > 2 ? "evenly spaced" : "closest to the middle" }, { id: "no", name: "Set position" + (n > 2 ? "s" : "") }], S.centered ? "yes" : "no") +
-      (S.centered ? "" : cuts.map(function (c, i) { return numField(px + "c" + i, (n > 2 ? "Cut " + (i + 1) + " from the " : "From the ") + wallWord, "", c); }).join("")) +
+      (S.centered ? "" : cuts.map(function (c, i) { return numField(px + "c" + i, (n > 2 ? "Cut " + (i + 1) : "Cut") + " along " + cr.ax, "measured from the same edge as " + cr.d, c); }).join("")) +
       '<p class="hint">Drag the red dashed line' + (n > 2 ? "s" : "") + " on the drawing to move " + (n > 2 ? "them" : "it") + ". Cuts must stay clear of the drain.</p></div>";
   }
   function bindShipControls(px, rerender) {
@@ -3086,7 +3090,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
      STEP 4 · Shipping
      ===================================================================== */
   function renderShip() {
-    var S = state.ship, pr = production(), ax = longAxis(), wallWord = ax === "w" ? "left wall" : "back wall";
+    var S = state.ship, pr = production(), ax = longAxis();
     var body;
     if (pr.mustSplit) {
       body = '<div class="alert">Pans this size are made and shipped in ' + pr.pieces + ' even pieces that join on site. KBRS places the joins to clear the drain and shows them on your drawing for approval.</div>';
@@ -3416,7 +3420,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
             (state.drain === "point" && t2().ramp ? row("Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot", "Approx. " + fmt(r16(t2().ramp.rise)) + " rise", stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + " max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
-            row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " from " + (longAxis() === "w" ? "left wall" : "back wall")) : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
+            row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " along " + cutRef().ax + ", from the " + cutRef().d + " edge") : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
           '<div class="field"><label for="job">Job name or PO <span class="sub">optional</span></label><input type="text" id="job" maxlength="80" value="' + esc(state.job) + '"></div>' +
