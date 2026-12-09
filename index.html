@@ -828,10 +828,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan " + (r16(si.max) <= RULES.point.maxSlopePerFt + 1e-9 ? "stays within code and " : "") + "drains properly.</p>" + fine + rampChk + "</div>";
       return '<div class="steep note" role="note">' + fine + (autoOff ? rampChk : "") + "</div>";
     }
-    var mv = !dragging ? steepMove() : null, moveTxt;
-    var mvAt = mv ? (mv.di ? pointPos2() : pointPos()) : null;
-    if (mv && mv.ok && Math.hypot(mv.x - mvAt.x, mv.y - mvAt.y) >= 0.25) moveTxt = "Move " + (two ? "drain " + (mv.di + 1) : "the drain") + " farther from the nearest wall, to about " + (mv.di ? "D3 " : "D1 ") + fmt(mv.x) + ", " + (mv.di ? "D4 " : "D2 ") + fmt(mv.y) + (mv.ramp && !rp ? " with a ramp" : "") + ".";
-    else moveTxt = two ? "Move the drains toward the middle of each half." : "Move the drain farther from the nearest wall.";
+    var moveTxt = two ? "Move the drains farther from the nearest wall(s)." : "Move the drain farther from the nearest wall(s)."; 
     var head = lvl === "warn" ? "<strong>Warning:</strong> Drain area may be steep, not recommended." : "<strong>Important:</strong> Drain area may be steep, smaller tile is recommended.";
     return '<div class="steep' + (lvl === "imp" ? " ok" : "") + '" role="group" aria-labelledby="steephead"><p id="steephead">' + head + "</p>" + fine +
       '<p class="steep-sugg"><strong>Suggestions:</strong></p><ul class="steep-list"><li>' + moveTxt + "</li>" +
@@ -1502,7 +1499,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function pointProblems() {
     var p = pointLayoutProblems();
-    if (!p.length) { var si = steepInfo(); if (si.steep && !si.acked) p.push("<strong>Drain area may be steep.</strong> Adjust the layout, or approve it in the box below the drawing."); }
+    if (!p.length) { var si = steepInfo(); if ((si.steep || tileNote(si.max)) && !si.acked) p.push("<strong>Drain area may be steep.</strong> Adjust the layout, or approve it in the box below the drawing."); }
     return p;
   }
   function linearProblems() {
@@ -3132,7 +3129,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       rows.push(["Perimeter Flat Spot", flatText(), true]);
       var siC = steepInfo();
       if (t2().ramp) rows.push(["Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot. Approx. " + fmt(r16(t2().ramp.rise)) + " rise."]);
-      if (tileNote(siC.max)) rows.push(["Slope near drain", "Up to " + perFtText(siC.max) + "; smaller tile recommended near the drain" + (siC.acked ? " \u2014 customer approved" : "")]);
+      if (tileNote(siC.max)) rows.push(["Slope near drain", "Up to " + perFtText(siC.max) + "; smaller tile recommended near the drain \u2014 " + (siC.acked ? "customer approved" : "pending customer approval")]);
       if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + ") \u2014 " + "not recommended, " + (siC.acked ? "customer approved" : "pending customer approval")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
       rows.push(["Thickness", fmt(t2().thickness), true]);
@@ -3428,7 +3425,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
             (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
             (state.drain === "point" && t2().ramp ? row("Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot", "Approx. " + fmt(r16(t2().ramp.rise)) + " rise", stepIndex("location")) : "") +
-            (state.drain === "point" && tileNote(steepInfo().max) ? row("Slope near drain", "Up to " + perFtText(steepInfo().max), "Smaller tile or mosaics recommended near the drain", stepIndex("location")) : "") +
+            (state.drain === "point" && tileNote(steepInfo().max) ? row("Slope near drain", "Up to " + perFtText(steepInfo().max), "Smaller tile recommended near the drain; " + (steepInfo().acked ? "approved" : "not yet approved"), stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + " max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
             row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " along " + cutRef().ax + ", from the " + cutRef().d + " edge") : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
           "</dl>" +
