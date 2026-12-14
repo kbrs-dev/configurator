@@ -458,9 +458,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     },
     blankOversize: 1,         // every base is cut 1" bigger, then trimmed clean (internal only)
     shipping: {
-      // KBRS (FedEx): girth = 2 x (width + height); a cut is recommended when length + girth is over 150".
-      // Package = pan + pad on length and width, boxThick high (pad, boxThick and maxLong are still PLACEHOLDERS).
-      carrier: { maxLong: 96, maxLengthGirth: 150, pad: 2, boxThick: 6 },
+      // KBRS FedEx Shipping Procedures: L + 2W + 2H (length + girth), L = the longest side. Over 150 is oversized
+      // (the sheet still says 165; KBRS uses 150). H = 3" for ShowerSlope (taller if a ramp makes the pan taller),
+      // 8" for Tile-Basin (Tile-Basins can't be cut: oversize is on KBRS, internal note only, for later).
+      // maxLong is a PLACEHOLDER kept from before (FedEx oversize length), confirm with shipping.
+      carrier: { maxLong: 96, maxLengthGirth: 150, pad: 0, boxThick: 3, tileBasinH: 8 },
       machine: { short: 85, long: 144 }, // CNC bed (KBRS). Pans can be rotated: fits if short side <= 85 and long side <= 144.
                               // A pan that doesn't fit is TILED in Aspire: two even pieces (moved off center to stay 3" clear of the drain), no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
@@ -1236,8 +1238,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   /* ---------- Shipping size: KBRS pays shipping, so keep packages under the carriers' oversize line ---------- */
   function pkgOver(a, b) {
-    var C = RULES.shipping.carrier, L = Math.max(a, b) + C.pad, S = Math.min(a, b) + C.pad;
-    return L > C.maxLong + 1e-9 || L + 2 * (S + C.boxThick) > C.maxLengthGirth + 1e-9;
+    var C = RULES.shipping.carrier, L = Math.max(a, b) + C.pad, S = Math.min(a, b) + C.pad, H = C.boxThick;
+    try { var fh = t2().finishedHeight; if (fh > H) H = Math.ceil(fh * 4) / 4; } catch (e) {}   // a ramp makes the pan taller
+    return L > C.maxLong + 1e-9 || L + 2 * S + 2 * H > C.maxLengthGirth + 1e-9;
   }
   function shipOversize() { return !mustSplit() && pkgOver(state.w, state.d); }
   function shipRecommended() { return shipOversize() && maxPiece() !== null; }   // only when cutting gets it under the limit
@@ -3514,7 +3517,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (which.indexOf("ship") > -1) {
       var C = RULES.shipping.carrier;
-      li.push("Oversized package when the boxed pan (+<code>" + C.pad + "\u2033</code> each way, <code>" + C.boxThick + "\u2033</code> deep) is over <code>" + C.maxLong + "\u2033</code> long or <code>" + C.maxLengthGirth + "\u2033</code> length + girth (FedEx: girth = 2 \u00d7 (width + height)). Then a cut is recommended; each piece must ship under the limit, and very long pans get more pieces.");
+      li.push("Oversized package (FedEx) when L + 2W + 2H is over <code>" + C.maxLengthGirth + "</code> (L = longest side, H = <code>" + C.boxThick + "\u2033</code>, or the pan height with a ramp), or L is over <code>" + C.maxLong + "\u2033</code>. Then a cut is recommended; each piece must ship under the limit, and very long pans get more pieces.");
       li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces; the tile line moves off center to stay " + RULES.shipping.tileDrainClear + "\u2033 from the drain edge), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain edge (minimum piece is a placeholder).");
     }
