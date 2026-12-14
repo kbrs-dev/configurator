@@ -458,9 +458,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     },
     blankOversize: 1,         // every base is cut 1" bigger, then trimmed clean (internal only)
     shipping: {
-      // PLACEHOLDER until KBRS shipping confirms: the package size past which UPS/FedEx charge the Large Package / Oversize
-      // surcharge. Package = pan + pad on length and width, boxThick deep. Girth = 2 x (width + depth).
-      carrier: { maxLong: 96, maxLengthGirth: 130, pad: 2, boxThick: 6 },
+      // KBRS (FedEx): girth = 2 x (width + height); a cut is recommended when length + girth is over 150".
+      // Package = pan + pad on length and width, boxThick high (pad, boxThick and maxLong are still PLACEHOLDERS).
+      carrier: { maxLong: 96, maxLengthGirth: 150, pad: 2, boxThick: 6 },
       machine: { short: 85, long: 144 }, // CNC bed (KBRS). Pans can be rotated: fits if short side <= 85 and long side <= 144.
                               // A pan that doesn't fit is TILED in Aspire: two even pieces (moved off center to stay 3" clear of the drain), no 1/2" added.
       cutAllowance: 0.5,      // a shipping cut adds 1/2" to the overall drawing (internal only)
@@ -2658,7 +2658,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (sizeProblems().length) return "";
     if (mustSplit()) return '<div class="steep ok" role="group"><p>This pan is required to be cut for shipping.</p></div>';   // the cut lines show once the drain is placed
     if (!shipRecommended()) return "";
-    return '<div class="steep ok" role="group"><strong>Large for shipping</strong><p>We recommend cutting this pan for shipping. The pieces join on site.</p>' +
+    return '<div class="steep ok" role="group"><strong>Large for shipping</strong><p>We recommend cutting this pan for shipping.</p>' +
       (state.ship.cut
         ? '<div class="steep-row"><span class="sub">\u2713 Cut for shipping \u2014 you\u2019ll place the cut with your drain.</span><button type="button" class="btn small" data-shipcut="0">Undo</button></div>'
         : '<div class="steep-row"><button type="button" class="btn small" data-shipcut="1">Cut for shipping</button></div>') + "</div>";
@@ -3514,7 +3514,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     if (which.indexOf("ship") > -1) {
       var C = RULES.shipping.carrier;
-      li.push("Oversized package when the boxed pan (+<code>" + C.pad + "\u2033</code> each way, <code>" + C.boxThick + "\u2033</code> deep) is over <code>" + C.maxLong + "\u2033</code> long or <code>" + C.maxLengthGirth + "\u2033</code> length + girth (placeholder: UPS/FedEx Large Package, confirm with shipping). Then a cut is recommended; each piece must ship under the limit, and very long pans get more pieces.");
+      li.push("Oversized package when the boxed pan (+<code>" + C.pad + "\u2033</code> each way, <code>" + C.boxThick + "\u2033</code> deep) is over <code>" + C.maxLong + "\u2033</code> long or <code>" + C.maxLengthGirth + "\u2033</code> length + girth (FedEx: girth = 2 \u00d7 (width + height)). Then a cut is recommended; each piece must ship under the limit, and very long pans get more pieces.");
       li.push("Machine bed <code>" + RULES.shipping.machine.short + "\u2033 \u00d7 " + RULES.shipping.machine.long + "\u2033</code>; pans can be rotated to fit. A pan that doesn\u2019t fit is tiled in Aspire (two even pieces; the tile line moves off center to stay " + RULES.shipping.tileDrainClear + "\u2033 from the drain edge), with no 1/2\u2033 added. A customer\u2019s shipping cut adds 1/2\u2033.");
       li.push("Each piece at least <code>" + fmt(RULES.shipping.minPiece) + "</code>; the cut stays <code>" + fmt(RULES.shipping.drainClear) + "</code> clear of the drain edge (minimum piece is a placeholder).");
     }
