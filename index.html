@@ -357,7 +357,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       // down to meet the tile) and its `width` and `shape`, and leave out code/outer/inner. setupDrains() then fills in:
       //   type: T2 under 1 1/8" tall, T3 over (T1: to confirm)
       //   hole: 4.25"; recess: round drains width + 0.25", square drains side x 1.414 (the diagonal) + 0.25", cut round
-      drainRules: { t2MaxHeight: 1.125, hole: 4.25, recessExtra: 0.25 },
+      drainRules: { t2MaxHeight: 1.125, hole: 4.25, recessExtra: 0.25, t2Recess: 6.75, t1Recess: 6 },   // custom drains: T2/T1 use the standard recess, T3 is sized from the grate
       incompatible: ["Sioux Chief 825 series"],   // KBRS: these drains do not work with ShowerSlope pans
       grates: [
         { id: "round", name: "Round grate" },
@@ -878,7 +878,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return String(state.point.thickness) === "1.5" ? "T1" : "T2";
   }
   function customRecess(c) {
-    if (!(c.size > 0)) return 6.75;   // until they enter it
+    var R = RULES.point.drainRules, ty = customType(c);
+    if (ty === "T2") return R.t2Recess;
+    if (ty === "T1") return R.t1Recess;
+    if (!(c.size > 0)) return R.t2Recess;   // until they enter it
     return Math.round(((c.shape === "square" ? c.size * 1.414 : c.size) + RULES.point.drainRules.recessExtra) * 1000) / 1000;
   }
   function customReady(c) { return c.height > 0 && c.size > 0; }
@@ -889,7 +892,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function customSummary(c) {   // what the customer entered, in their words
     if (!customReady(c)) return "Measurements needed";
-    return fmt(c.height) + " tall \u00b7 " + fmt(c.size) + (c.shape === "square" ? " square" : " round") + " grate";
+    return fmt(c.height) + " depth \u00b7 " + fmt(c.size) + (c.shape === "square" ? " square" : " round") + " grate";
   }
   function drainHalf() { return drainModel().outer.size / 2; }   // center to the edge of the recess or pocket
   // Per-side flat spot: one width per side of the outline (side i runs from corner i to corner i+1)
@@ -3211,7 +3214,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       ["Size (L \u00d7 W)", fmt(state.w) + " \u00d7 " + fmt(state.d), true]];
     if (state.drain === "point") {
       rows.push(["Drain model", drainModel().name]);
-      if (drainModel().custom) rows.push(["Drain measurements", customSummary(customDrain()), true]);
+      if (drainModel().custom) rows.push(["Drain measurements", customSummary(customDrain()) + (customReady(customDrain()) ? " \u00b7 drain holes " + fmt(RULES.point.drainRules.hole) + " (" + n3(RULES.point.drainRules.hole) + ") and " + fmt(customRecess(customDrain())) + " (" + n3(customRecess(customDrain())) + ")" : ""), true]);
       if (drainModel().grates) rows.push(["Grate", byId(RULES.point.grates, state.point.grate).name]);
       if (twoDrains()) rows.push(["Drains", "2"]);
       rows.push(["Perimeter Flat Spot", flatText(), true]);
@@ -3292,8 +3295,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         ["Drain code", t.code + " (" + drainModel().name + ")"],
       ].concat(drainModel().custom ? [["Custom drain", (function () { var c = customDrain();
         var ty = customType(c);
-        return "Customer: height " + n3(c.height) + "\u2033 \u2192 " + ty + " (" + (ty === "T3" ? "1.125\u2033 or taller" : ty === "T1" ? "under 1.125\u2033, 1.5\u2033 pan requested" : "under 1.125\u2033") + "); " +
-          (c.shape === "square" ? "square grate " + n3(c.size) + "\u2033 \u00d7 1.414 + 0.25" : "round grate \u00d8" + n3(c.size) + "\u2033 + 0.25") + " = recess \u00d8" + n3(customRecess(c)) + "\u2033; hole \u00d8" + n3(RULES.point.drainRules.hole) + "\u2033";
+        return "Customer: depth " + n3(c.height) + "\u2033 \u2192 " + ty + " (" + (ty === "T3" ? "1.125\u2033 or taller" : ty === "T1" ? "under 1.125\u2033, 1.5\u2033 pan requested" : "under 1.125\u2033") + "); " +
+          (ty === "T3" ? (c.shape === "square" ? "square grate " + n3(c.size) + "\u2033 \u00d7 1.414 + 0.25" : "round grate \u00d8" + n3(c.size) + "\u2033 + 0.25") + " = recess \u00d8" : "standard " + ty + " recess \u00d8") + n3(customRecess(c)) + "\u2033; hole \u00d8" + n3(RULES.point.drainRules.hole) + "\u2033";
       })()]] : [])
       .concat(state.shape === "neo" ? [["Neo angle", (Math.round(neoAngle() * 100) / 100) + "\u00b0 (cut " + n3(neoCut().x) + "\u2033 along the front, " + n3(neoCut().y) + "\u2033 along the side)"]] : []).concat([
         ["Perimeter Flat Spot", flatPer() ? flatText(function (v) { return n3(v) + "\u2033"; }) : n3(t.flat) + "\u2033"],
@@ -3436,9 +3439,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (drainModel().custom) {
         var cc = customDrain();
         rows.push(["custom_drain_name", cc.name || ""]);
-        rows.push(["custom_drain_height_in", n3(cc.height)]);
+        rows.push(["custom_drain_depth_in", n3(cc.height)]);
+        rows.push(["custom_drain_type", customType(cc)]);
         rows.push(["custom_drain_grate", cc.shape + " " + n3(cc.size)]);
         rows.push(["custom_drain_recess_in", n3(customRecess(cc))]);
+        rows.push(["custom_drain_hole_in", n3(RULES.point.drainRules.hole)]);
       }
       if (drainModel().grates) rows.push(["drain_grate", byId(RULES.point.grates, state.point.grate).name]);
       rows.push(["flat_spot_in", flatPer() ? flatText(n3) : n3(tt.flat)]);
