@@ -176,6 +176,8 @@ p { margin: 0; }
 .layout-slope { line-height: 1.35; }
 .steep .check.show-slopes { font-size: 11px; font-weight: 400; color: var(--ink-2); padding-top: 4px; gap: 6px; }
 .steep .check.show-slopes input { accent-color: var(--accent); width: 14px; height: 14px; }
+.steep .check.ship-nocut { padding-top: 4px; gap: 6px; }
+.steep .check.ship-nocut input { accent-color: var(--accent); }
 .layout-slope { font-size: 12px; font-weight: 400; }
 .steep.note .steep-fine { font-size: 10px; }
 .steep + .steep { margin-top: 10px; }
@@ -2660,11 +2662,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function shipNoteHtml() {
     if (sizeProblems().length) return "";
     if (mustSplit()) return '<div class="steep ok" role="group"><p>This pan is required to be cut for shipping.</p></div>';   // the cut lines show once the drain is placed
-    if (!shipRecommended()) return "";
-    return '<div class="steep ok" role="group"><strong>Large for shipping</strong><p>We recommend cutting this pan for shipping.</p>' +
-      (state.ship.cut
-        ? '<div class="steep-row"><span class="sub">\u2713 Cut for shipping \u2014 you\u2019ll place the cut with your drain.</span><button type="button" class="btn small" data-shipcut="0">Undo</button></div>'
-        : '<div class="steep-row"><button type="button" class="btn small" data-shipcut="1">Cut for shipping</button></div>') + "</div>";
+    var Sh = state.ship;
+    if (!shipRecommended()) {   // no longer large: undo a cut that was only added automatically
+      if (Sh.auto && Sh.cut) { Sh.cut = false; Sh.auto = false; save(); }
+      return "";
+    }
+    if (!Sh.noCut && !Sh.cut) { Sh.cut = true; Sh.centered = true; Sh.auto = true; save(); }   // cut by default; "Do not cut" opts out
+    return '<div class="steep ok" role="group"><strong>Cut for shipping</strong><p>We recommend cutting this pan for shipping.</p>' +
+      '<label class="check ship-nocut"><input type="checkbox" id="shipnocut"' + (Sh.cut ? "" : " checked") + '> <span>Do not cut</span></label></div>';
   }
   function renderSize() {
     var S = state.shape, fields;
@@ -2711,10 +2716,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         "</div></div>";
 
     bindSeg("shape", function (v) { setShape(v); renderSize(); refreshLive(); });
-    document.getElementById("shipnote").addEventListener("click", function (e) {
-      var b = e.target.closest("[data-shipcut]"); if (!b) return;
-      state.ship.cut = b.dataset.shipcut === "1"; if (state.ship.cut) state.ship.centered = true;
-      refreshLive();
+    document.getElementById("shipnote").addEventListener("change", function (e) {
+      if (e.target.id !== "shipnocut") return;
+      var Sh = state.ship; Sh.noCut = e.target.checked; Sh.cut = !Sh.noCut; Sh.auto = Sh.cut; if (Sh.cut) Sh.centered = true;
+      save(); refreshLive();
     });
     if (S === "rect" || S === "neo") {
       bindNum("w", function () { return state.w; }, function (v) { state.w = v; if (state.square && S === "rect") { state.d = v; setField("d", v); } if (S === "neo") setField("nf", state.w - neoCut().x); }, sideError);
@@ -3145,7 +3150,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (pr.mustSplit) {
       body = '<div class="alert">Pans this size are made and shipped in ' + pr.pieces + ' even pieces that join on site. KBRS places the joins to clear the drain and shows them on your drawing for approval.</div>';
     } else {
-      body = (shipRecommended() && !S.cut ? '<div class="alert"><strong>Large for shipping.</strong> We recommend cutting it for shipping.</div>' : "") +
+      body = (shipRecommended() && !S.cut ? '<div class="alert"><strong>Cut for shipping.</strong> We recommend cutting this pan for shipping.</div>' : "") +
         '<div class="group">' + seg("shipcut", [{ id: "no", name: "Ship in one piece" }, { id: "yes", name: "Cut for shipping", desc: "We cut the base into pieces; you join them on site" }], S.cut ? "yes" : "no") + "</div>" +
         (S.cut ? '<div class="subgroup">' + shipControls("s") + "</div>" : "");
     }
@@ -3153,7 +3158,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div><h2>How should it ship?</h2><p class="lede">Large pans can be cut into pieces so they\u2019re easier to ship and carry in.</p></div>' +
       '<div class="work"><div>' + planHtml("plan") + "</div>" +
         '<div class="fields">' + body + '<div id="alerts"></div></div></div>';
-    bindSeg("shipcut", function (v) { S.cut = v === "yes"; renderShip(); refreshLive(); });
+    bindSeg("shipcut", function (v) { S.cut = v === "yes"; S.noCut = !S.cut; S.auto = false; renderShip(); refreshLive(); });
     bindShipControls("s", renderShip);
     live = function () { drawPlan("ship", false); document.getElementById("alerts").innerHTML = alertsHtml(shipProblems()); };
     live();
@@ -3473,7 +3478,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             (state.drain === "point" && t2().ramp ? row("Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot", "Approx. " + fmt(r16(t2().ramp.rise)) + " rise", stepIndex("location")) : "") +
             (state.drain === "point" && tileNote(steepInfo().max) ? row("Slope near drain", "Up to " + perFtText(steepInfo().max), "Smaller tile recommended near the drain; " + (steepInfo().acked ? "approved" : "not yet approved"), stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + " max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
-            row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " along " + cutRef().ax + ", from the " + cutRef().d + " edge") : shipOversize() ? "Large for shipping; a cut is recommended" : "", stepIndex("ship")) +
+            row("Shipping", production().mustSplit ? production().pieces + " pieces" : state.ship.cut ? (shipCuts().length > 1 ? (shipCuts().length + 1) + " pieces" : "Shipping cut") : "One piece", production().mustSplit ? "Required for this size" : state.ship.cut ? (shipCuts().length > 1 ? "joined on site" : fmt(shipPos()) + " along " + cutRef().ax + ", from the " + cutRef().d + " edge") : shipOversize() ? "Not cut (a cut is recommended)" : "", stepIndex("ship")) +
           "</dl>" +
           (ok ? "" : alertsHtml(["Something above needs fixing before you can order. Use Edit to go back to that step."])) +
           '<div class="field"><label for="job">Job name or PO <span class="sub">optional</span></label><input type="text" id="job" maxlength="80" value="' + esc(state.job) + '"></div>' +
