@@ -176,7 +176,11 @@ p { margin: 0; }
 .addbtn { align-self: flex-start; min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px dashed var(--accent); background: transparent; color: var(--accent); font: 600 14px var(--font-body); cursor: pointer; }
 .addbtn:disabled { opacity: 0.45; cursor: default; }
 .hint.pick { color: var(--accent); }
-.addrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.addrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.addbtn.solid { border-style: solid; }
+.addchoose { display: flex; flex-direction: column; gap: 6px; }
+.addq { font-size: 14px; color: var(--ink-2); }
+.hint.seat-sub { margin: -6px 0 2px; }
 .seat .field select { width: 100%; }
 .dimbadge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: var(--accent); color: var(--surface); font: 700 11px var(--font-body); margin-right: 6px; vertical-align: 1px; }
 .sizeline { margin: 0; font-family: var(--font-mono); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -1020,7 +1024,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function seatText(sep) {
     var x = "\u00a0\u00d7\u00a0";   // no break inside a size
     return seatList().map(function (q) {
-      var M = q.M, kind = q.type === "bench" ? "bench" : /ledge/i.test(M.name) ? "leg ledge" : "corner seat";
+      var M = q.M, kind = q.type === "bench" ? "bench" : "corner seat";
       var dims = q.type === "bench" ? [M.len, M.depth, M.h] : [M.leg, M.leg, M.h];
       return q.label + ": (" + kind + ") " + dims.map(function (v) { return fmt(v); }).join(x);
     }).join(sep || "\n");
@@ -1044,27 +1048,33 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     // a bench only moves the line where it reaches into the sloped area: one sitting inside a wide flat spot on the
     // neighbouring side (past where that side's flat spot begins) leaves the original flat spot line as it was
-    var bench = function (j) {
+    // a side can hold more than one bench: they're taken in order along the side
+    var benches = function (j) {
       var lo = ws[(j - 1 + n) % n], hi = E[j].len - ws[(j + 1) % n];
-      return S.filter(function (q) { return q.type === "bench" && q.e === j && q.D > ws[j] + 1e-9 && q.off + q.L > lo + 1e-9 && q.off < hi - 1e-9; })[0];
+      return S.filter(function (q) { return q.type === "bench" && q.e === j && q.D > ws[j] + 1e-9 && q.off + q.L > lo + 1e-9 && q.off < hi - 1e-9; })
+        .sort(function (a, b) { return a.off - b.off; });
     };
+    var first = function (j) { return benches(j)[0]; }, last = function (j) { var B = benches(j); return B[B.length - 1]; };
     var corner = function (i) { return S.filter(function (q) { return q.type === "corner" && q.v === i; })[0]; };
     var startsAt = function (bq, j) { return !!bq && bq.off <= ws[(j - 1 + n) % n] + 1e-9; };
     var endsAt = function (bq, j) { return !!bq && bq.off + bq.L >= E[j].len - ws[(j + 1) % n] - 1e-9; };
     for (var i = 0; i < n; i++) {
-      var ip = (i - 1 + n) % n, bPrev = bench(ip), bHere = bench(i), cs = corner(i), fp = ws[ip], fi = ws[i];
+      var ip = (i - 1 + n) % n, bPrev = last(ip), bHere = first(i), cs = corner(i), fp = ws[ip], fi = ws[i];
       var prevEnds = endsAt(bPrev, ip), hereStarts = startsAt(bHere, i);
       if (prevEnds) { /* this corner was placed by the bench on the side before */ }
       else if (hereStarts) out.push(lx(off(ip, fp), off(i, bHere.D)));
       else if (cs && cs.L > fp + fi + 1e-9) out.push(cs.pt(fp, cs.L - fp), cs.pt(cs.L - fi, fi));   // diagonal across the corner seat
       else out.push(IN[i]);
-      if (bHere) {
-        if (!hereStarts) { var s0 = sideLine(i, bHere.off); out.push(lx(off(i, fi), s0), lx(off(i, bHere.D), s0)); }
-        if (endsAt(bHere, i)) {
-          var inx = (i + 1) % n, bN = bench(inx);
-          out.push(startsAt(bN, inx) ? lx(off(i, bHere.D), off(inx, bN.D)) : lx(off(i, bHere.D), off(inx, ws[inx])));
-        } else { var s1 = sideLine(i, bHere.off + bHere.L); out.push(lx(off(i, bHere.D), s1), lx(off(i, fi), s1)); }
-      }
+      benches(i).forEach(function (bq, bi, B) {
+        var prevB = B[bi - 1], touching = prevB && bq.off - (prevB.off + prevB.L) < 1e-6;   // benches side by side: one step, no dip between
+        if (bi === 0 ? !hereStarts : !touching) { var s0 = sideLine(i, bq.off); out.push(lx(off(i, fi), s0), lx(off(i, bq.D), s0)); }
+        else if (touching && Math.abs(prevB.D - bq.D) > 1e-9) { var sj = sideLine(i, bq.off); out.push(lx(off(i, prevB.D), sj), lx(off(i, bq.D), sj)); }
+        var nextB = B[bi + 1], touchNext = nextB && nextB.off - (bq.off + bq.L) < 1e-6;
+        if (bi === B.length - 1 && endsAt(bq, i)) {
+          var inx = (i + 1) % n, bN = first(inx);
+          out.push(startsAt(bN, inx) ? lx(off(i, bq.D), off(inx, bN.D)) : lx(off(i, bq.D), off(inx, ws[inx])));
+        } else if (!touchNext) { var s1 = sideLine(i, bq.off + bq.L); out.push(lx(off(i, bq.D), s1), lx(off(i, fi), s1)); }
+      });
     }
     return out;
   }
@@ -1129,11 +1139,42 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     state.point.seats.push({ type: "corner", v: v, size: RULES.seats.corner[0].id });
     seatPicking = false;
   }
+  // Free stretches along side e that a bench can use: not under another bench or a corner seat (skipRi: the bench being moved)
+  function benchGaps(e, skipRi) {
+    var E = panEdges(), n = E.length, len = E[e].len, used = [];
+    seatList().forEach(function (q) {
+      if (q.ri === skipRi) return;
+      if (q.type === "bench" && q.e === e) used.push([q.off, q.off + q.L]);
+      if (q.type === "corner" && q.v === e) used.push([0, q.L]);
+      if (q.type === "corner" && (q.v - 1 + n) % n === e) used.push([len - q.L, len]);
+    });
+    used.sort(function (a, b) { return a[0] - b[0]; });
+    var gaps = [], at = 0;
+    used.forEach(function (u) { if (u[0] > at + 1e-9) gaps.push([at, u[0]]); at = Math.max(at, u[1]); });
+    if (len > at + 1e-9) gaps.push([at, len]);
+    return gaps;
+  }
+  function benchMin() { return Math.min.apply(null, RULES.seats.bench.map(function (b) { return b.len; })); }
+  function benchRoom(e) { return benchGaps(e, -1).some(function (g) { return g[1] - g[0] >= benchMin() - 1e-9; }); }
+  // where a bench of length L may start, staying in the free stretch it is in now (or the nearest one it fits)
+  function benchRange(e, ri, L, cur) {
+    var fits = benchGaps(e, ri).filter(function (g) { return g[1] - g[0] >= L - 1e-9; });
+    if (!fits.length) return [cur, cur];
+    var mid = cur + L / 2, best = fits[0], bd = Infinity;
+    fits.forEach(function (g) { var d = mid < g[0] ? g[0] - mid : mid > g[1] ? mid - g[1] : 0; if (d < bd) { bd = d; best = g; } });
+    return [best[0], best[1] - L];
+  }
   function addBench(e) {
-    var side = panEdges()[e], fit = RULES.seats.bench.filter(function (b) { return b.len <= side.len + 1e-9; }), M = fit[Math.min(2, fit.length - 1)] || RULES.seats.bench[0];
-    state.point.seats = (state.point.seats || []).filter(function (q) { return !(q.type === "bench" && q.e === e); });
-    state.point.seats.push({ type: "bench", e: e, size: M.id, off: snap(Math.max(0, (side.len - M.len) / 2), 4) });   // starts centered on the side
-    seatPicking = false;  }
+    var gaps = benchGaps(e, -1).sort(function (a, b) { return (b[1] - b[0]) - (a[1] - a[0]); }), g = gaps[0];
+    if (!g) { seatPicking = false; return; }
+    var room = g[1] - g[0], fit = RULES.seats.bench.filter(function (b) { return b.len <= room + 1e-9; });
+    if (!fit.length) { seatPicking = false; return; }
+    var M = fit[Math.min(2, fit.length - 1)];
+    // starts centered in the biggest free stretch of the side (a second bench goes beside the first)
+    state.point.seats = state.point.seats || [];
+    state.point.seats.push({ type: "bench", e: e, size: M.id, off: clamp(snap(g[0] + (room - M.len) / 2, 4), g[0], g[1] - M.len) });
+    seatPicking = false;
+  }
 
   /* ---------- T2 internal CAD numbers ---------- */
   function t2() {
@@ -2012,9 +2053,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       });
     }
     if (seatPicking === "bench" && mode === "drain" && state.drain === "point") {
-      var usedE = (state.point.seats || []).filter(function (q) { return q.type === "bench"; }).map(function (q) { return q.e; });
       benchSides().forEach(function (e) {
-        if (usedE.indexOf(e.e) >= 0) return;
+        if (!benchRoom(e.e)) return;   // a side takes more benches while there's room for one
         var hx = X((e.a[0] + e.b[0]) / 2) + e.n[0] * 22 * k, hy = Y((e.a[1] + e.b[1]) / 2) + e.n[1] * 22 * k;
         pickHandles.push(addHandle(0, hx, hy).replace('aria-label="Add a corner on side A"', 'aria-label="Put a bench on this side"').replace('data-drag="a0"', 'data-drag="sb' + e.e + '"'));
       });
@@ -2611,7 +2651,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var raw = state.point.seats[+kind.slice(2)], q = seatList().filter(function (z) { return z.ri === +kind.slice(2); })[0];
       if (!raw || !q) return;
       var ed = panEdges()[raw.e], along = ed.d[0] * dx + ed.d[1] * dy;
-      raw.off = clamp(snap((fromOrig ? fromOrig.off : raw.off || 0) + along, den), 0, Math.max(0, q.len - q.L));
+      var o0 = fromOrig ? fromOrig.off : raw.off || 0, rg = benchRange(raw.e, q.ri, q.L, o0);   // stops at the next bench or seat
+      raw.off = clamp(snap(o0 + along, den), rg[0], rg[1]);
       return;
     }
     if (kind.slice(0, 2) === "fs") {
@@ -3207,7 +3248,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             (flatPer() ? "" : '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
               ('<button type="button" class="pencil" id="flatedit" aria-label="Change the perimeter flat spot width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
               (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div></div>") +
-          '<div class="group"><span class="label">Seats &amp; Benches: <span class="sub">The floor under each one stays flat.</span></span>' +
+          '<div class="group"><span class="label">Seats &amp; Benches</span><p class="hint seat-sub">Create a flat spot for a shower seat.</p>' +
             seatList().map(function (q) {
               var list = q.type === "corner" ? RULES.seats.corner : RULES.seats.bench.filter(function (m) { return m.len <= q.len + 1e-9 || m.id === q.M.id; });   // only benches that fit this side
               return '<div class="seat"><div class="seathead"><span class="dimbadge bench" aria-hidden="true">' + q.label + '</span><strong>' + (q.type === "corner" ? "Corner seat" : "Bench") + "</strong>" +
@@ -3217,9 +3258,18 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
                 }).join("") + "</select></div>" +
                 (q.type === "bench" ? numField("so" + q.ri, "From the corner", "to the end of the bench", q.off) : "") + "</div>";
             }).join("") +
-            (seatPicking ? '<p class="hint pick">Tap a <strong>+</strong> ' + (seatPicking === "corner" ? "corner" : "side") + ' on the drawing. <button type="button" class="linkish" id="seatcancel">Cancel</button></p>'
-              : '<div class="addrow"><button type="button" class="addbtn" id="seatadd"' + (seatCorners().filter(function (c) { return !seatList().some(function (q) { return q.type === "corner" && q.v === c.v; }); }).length ? "" : " disabled") + '>+ Corner seat</button>' +
-                '<button type="button" class="addbtn" id="benchadd"' + (benchSides().filter(function (e) { return !seatList().some(function (q) { return q.type === "bench" && q.e === e.e; }); }).length ? "" : " disabled") + '>+ Bench</button></div>') + "</div>" +
+            (function () {   // one add button; then pick bench or corner seat; then tap where it goes on the drawing
+              var cornerOk = seatCorners().some(function (c) { return !seatList().some(function (q) { return q.type === "corner" && q.v === c.v; }); });
+              var benchOk = benchSides().some(function (e) { return benchRoom(e.e); });
+              if (seatPicking === "corner" || seatPicking === "bench")
+                return '<p class="hint pick">Tap a <strong>+</strong> ' + (seatPicking === "corner" ? "corner" : "side") + ' on the drawing. <button type="button" class="linkish" id="seatcancel">Cancel</button></p>';
+              if (seatPicking === "choose")
+                return '<div class="addchoose"><span class="addq">Add a:</span><div class="addrow">' +
+                  '<button type="button" class="addbtn solid" id="benchadd"' + (benchOk ? "" : " disabled") + ">Bench</button>" +
+                  '<button type="button" class="addbtn solid" id="seatadd"' + (cornerOk ? "" : " disabled") + ">Corner seat</button>" +
+                  '<button type="button" class="linkish" id="seatcancel">Cancel</button></div></div>';
+              return '<div class="addrow"><button type="button" class="addbtn" id="seatchoose"' + (cornerOk || benchOk ? "" : " disabled") + ">+ Add seat flat spot</button></div>";
+            })() + "</div>" +
           '<details class="more"' + (P.thickness !== "auto" ? " open" : "") + '><summary>Special requests</summary><div>' +
             '<div class="group"><span class="label">Pan thickness</span>' + seg("thick", thickOptions(), P.thickness) +
             '<p class="hint">We pick the thickness your pan needs. Choose a thicker pan only if your job calls for it.</p></div>' +
@@ -3294,12 +3344,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var raw = P.seats[q.ri];
       document.getElementById("ss" + q.ri).addEventListener("change", function (e) {
         raw.size = e.target.value;
-        if (q.type === "bench") raw.off = clamp(raw.off || 0, 0, Math.max(0, q.len - seatModel(raw.size).len));   // keep a longer bench on its wall
+        if (q.type === "bench") { var nL = seatModel(raw.size).len, rg = benchRange(raw.e, q.ri, nL, raw.off || 0); raw.off = clamp(raw.off || 0, rg[0], Math.max(rg[0], rg[1])); }   // keep a longer bench on its wall and off its neighbours
         renderPoint(); refreshLive();
       });
       if (q.type === "bench") bindNum("so" + q.ri, function () { return raw.off || 0; }, function (v) { raw.off = v; }, function (v) {
-        var mx = Math.max(0, q.len - seatModel(raw.size).len);
-        return v > mx + 1e-9 ? "Use 0 to " + fmt(mx) + " so the bench stays on this wall." : "";
+        var mx = Math.max(0, q.len - seatModel(raw.size).len), L = seatModel(raw.size).len;
+        if (v > mx + 1e-9) return "Use 0 to " + fmt(mx) + " so the bench stays on this wall.";
+        var ok = benchGaps(raw.e, q.ri).some(function (g) { return v >= g[0] - 1e-9 && v + L <= g[1] + 1e-9; });
+        return ok ? "" : "That overlaps another seat or bench.";
       });
     });
     $step.querySelectorAll("[data-seatdel]").forEach(function (b) {
@@ -3309,6 +3361,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (sa) sa.addEventListener("click", function () { seatPicking = "corner"; renderPoint(); refreshLive(); });
     var ba = document.getElementById("benchadd");
     if (ba) ba.addEventListener("click", function () { seatPicking = "bench"; renderPoint(); refreshLive(); });
+    var sch = document.getElementById("seatchoose");
+    if (sch) sch.addEventListener("click", function () { seatPicking = "choose"; renderPoint(); refreshLive(); });
     if (sc) sc.addEventListener("click", function () { seatPicking = false; renderPoint(); refreshLive(); });
     [["px", "D1"], ["py", "D2"], ["px2", "D3"], ["py2", "D4"]].forEach(function (f) {
       var lb = document.querySelector('label[for="in-' + f[0] + '"]');
