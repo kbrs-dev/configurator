@@ -120,12 +120,10 @@ p { margin: 0; }
 .v3d-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ink-2); font-size: 14px; padding: 16px; text-align: center; }
 .v3d-foot { padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 6px; }
 .v3d-foot .hint { margin: 0; }
-.v3d-ex { font-size: 13px; }
-.v3d-ex input { accent-color: var(--accent); }
 .v3d-key { margin: 0; font-size: 12px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .v3d-key .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); margin-left: 6px; }
 .v3d-key .sw:first-child { margin-left: 0; }
-.sw-flat { background: #bfcac7; } .sw-slope { background: #e4e7e5; } .sw-ramp { background: #d3ddd6; } .sw-foam { background: #fbfbf9; box-shadow: inset 0 -3px 0 #8a9399; }   /* the Rotate button gets its own row so it never covers the drawing */
+.sw-flat { background: #d6dcda; } .sw-slope { background: #eceeed; } .sw-ramp { background: #e2e6e4; } .sw-foam { background: #fbfbf9; box-shadow: inset 0 -3px 0 #8a9399; }   /* the Rotate button gets its own row so it never covers the drawing */
 .rotate { min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13px var(--font-body); cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; z-index: 1; }
 .rotate:hover { border-color: var(--accent); }
 .hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
@@ -2885,16 +2883,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function open3D() {
     var d = document.getElementById("dlg3d");
     if (!d) { d = document.createElement("dialog"); d.id = "dlg3d"; d.className = "cdlg v3d"; document.body.appendChild(d); }
-    var ex = state.v3dEx !== false;
     d.innerHTML = '<div class="v3d-head"><h3>3D view</h3><button type="button" class="btn small" id="v3d-close">Close</button></div>' +
       '<div class="v3d-stage" id="v3d-stage"></div>' +
       '<div class="v3d-foot"><p class="hint">Drag to turn it. Pinch or scroll to zoom.</p>' +
-      '<label class="check v3d-ex"><input type="checkbox" id="v3d-ex"' + (ex ? " checked" : "") + '> <span>Exaggerate slope (4\u00d7 taller) so it\u2019s easy to see</span></label>' +
       '<p class="v3d-key"><span class="sw sw-flat"></span>Flat spot <span class="sw sw-slope"></span>Slope to drain' + (t2().ramp ? ' <span class="sw sw-ramp"></span>Ramp' : "") + ' <span class="sw sw-foam"></span>Foam edge</p></div>';
     var close = function () { if (v3d) { v3d.stop(); v3d = null; } if (d.open) d.close(); };
     document.getElementById("v3d-close").addEventListener("click", close);
     d.addEventListener("close", function () { if (v3d) { v3d.stop(); v3d = null; } }, { once: true });
-    document.getElementById("v3d-ex").addEventListener("change", function (e) { state.v3dEx = e.target.checked; save(); if (v3d) v3d.rebuild(); });
     d.showModal();
     try { v3d = build3D(document.getElementById("v3d-stage")); }
     catch (err) { document.getElementById("v3d-stage").innerHTML = '<p class="v3d-msg">The 3D view couldn\u2019t be drawn on this device.</p>'; }
@@ -2905,12 +2900,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var P = poly(), bx = P.map(function (p) { return p[0]; }), by = P.map(function (p) { return p[1]; });
     var cx = (Math.min.apply(null, bx) + Math.max.apply(null, bx)) / 2, cy = (Math.min.apply(null, by) + Math.max.apply(null, by)) / 2;
     var span = Math.max(Math.max.apply(null, bx) - Math.min.apply(null, bx), Math.max.apply(null, by) - Math.min.apply(null, by));
-    var COL = { slope: [228, 231, 229], flat: [191, 202, 199], ramp: [211, 221, 214], foam: [252, 252, 250], base: [111, 120, 125], recess: [124, 134, 138], hole: [44, 50, 54] };
+    var COL = { slope: [236, 238, 237], flat: [214, 220, 218], ramp: [226, 230, 228], foam: [252, 252, 250], base: [111, 120, 125], recess: [124, 134, 138], hole: [44, 50, 54] };
     var model = null;
     // the model, in inches: x across, y up, z = plan y. Faces: {p: [[x,y,z]…], c, layer, holes?, flat?}
     function mesh() {
-      var t = t2(), ex = state.v3dEx !== false ? 4 : 1, zp = t.zeroPlane, wallH = t.wallHeight, rp = t.ramp, extra = rp ? rp.rise : 0;
-      var Y = function (h) { return zp + (h - zp) * ex; };   // only the slope above the zero plane is stretched
+      var t = t2(), ex = 4, zp = t.zeroPlane, wallH = t.wallHeight, rp = t.ramp, extra = rp ? rp.rise : 0;
+      var Y = function (h) { return zp + (h - zp) * ex; };   // the slope is drawn 4x taller (only above the zero plane) so it reads on screen
       var V = function (x, y, h) { return [x - cx, Y(h), y - cy]; };
       var FL = flatLine(slopeWidths()), R = slopeRegions(FL), E = panEdges(), F = [], lines = [];
       var tris = [];
@@ -2978,7 +2973,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     }
     // camera: orbit around the pan
     var th = -0.6, ph = 0.95, dist = span * 1.9, fitted = false, W = 300, H = 300, dpr = 1;
-    var LIGHT = (function () { var v = [-0.45, 0.8, 0.4], l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; })();
+    var LIGHT = (function () { var v = [-0.75, 0.5, 0.45], l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; })();
     function draw() {
       ph = Math.max(0.12, Math.min(1.45, ph)); dist = Math.max(span * 0.5, Math.min(span * 6, dist));
       var tgt = [0, model.top / 3, 0], eye = [Math.sin(th) * Math.sin(ph) * dist, tgt[1] + Math.cos(ph) * dist, Math.cos(th) * Math.sin(ph) * dist];
@@ -2999,10 +2994,13 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         n = [n[0] / nl, n[1] / nl, n[2] / nl];
         if (f.out) n = [f.out[0], 0, f.out[1]].map(function (q) { return -q; });   // walls face out of the pan
         else if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
-        var dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]), k2 = f.out ? 0.86 + 0.14 * dif : 0.62 + 0.42 * dif;   // foam sides stay bright white
+        var dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]), k2 = f.out ? 0.86 + 0.14 * dif : Math.min(1.03, 0.97 + 1.4 * (dif - LIGHT[1]));   // level surfaces stay light; slope faces brighten or darken with their tilt   // foam sides stay bright white
         return "rgb(" + f.c.map(function (v) { return Math.min(255, Math.round(v * k2)); }).join(",") + ")";
       };
       var path = function (pts) { pts.forEach(function (v, i) { var q = proj(v); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); };
+      // a soft shadow on the floor under the pan
+      g.save(); g.beginPath(); path(P.map(function (q) { return [q[0] - cx + span * 0.03, 0, q[1] - cy + span * 0.03]; }));
+      g.shadowColor = "rgba(0,0,0,0.28)"; g.shadowBlur = 24; g.fillStyle = "rgba(0,0,0,0.18)"; g.fill(); g.restore();
       // painter's order: walls facing the camera, then the top, layer by layer, far to near within a layer
       var list = model.faces.filter(function (f) {
         if (!f.out) return true;
