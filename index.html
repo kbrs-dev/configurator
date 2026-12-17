@@ -1742,8 +1742,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     return cuts.filter(function (c, i) { return i === 0 || c - cuts[i - 1] > 0.01; });
   }
   function benchFit(text) { return text.length * 6.4 * k + 4; }   // room a seat measurement needs to keep its number on the line
-  function seatRowShort(R) {
-    var out = {}, sc = (VB_W - 2 * (58 * k + 8)) / Math.max(state.w, 1);
+  var lastRowShort = {};
+  function seatRowShort(R, sc) {
+    var out = {};
     Object.keys(R).forEach(function (jk) {
       var c = seatRowCuts(+jk, R), sd = edgeSide(+jk);
       for (var i = 1; i < c.length; i++) if ((c[i] - c[i - 1]) * sc < benchFit(fmt(c[i] - c[i - 1]))) out[sd || "e" + jk] = true;
@@ -1755,8 +1756,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.shape !== "rect" || !showDims(planMode) || state.drain !== "point") return { t: M, l: M, r: M + ex, b: M + ex };
     var on = {}, tw = ex, R = seatRows();
     Object.keys(R).forEach(function (j) { on[edgeSide(+j)] = true; });
-    var sh = seatRowShort(R), tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0) + (side === "top" && on.top && on.left ? 32 * k : 0) + (sh[side] ? 34 * k : 0); };
+    var sh = {}, tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0) + (side === "top" && on.top && on.left ? 32 * k : 0) + (sh[side] ? 34 * k : 0); };
     var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0) + 8; };
+    // the scale the drawing gets without the extra room decides which numbers are too short (the drawing uses the same answer)
+    var sw = planRot() % 180 !== 0, aw = sw ? VB_H : VB_W, ah = sw ? VB_W : VB_H;
+    var s0 = 0.98 * Math.min((aw - tl("left") - rb("right")) / Math.max(state.w, 1), (ah - tl("top") - rb("bottom")) / Math.max(state.d, 1));
+    sh = lastRowShort = seatRowShort(R, s0);
     return { t: tl("top"), l: tl("left"), r: rb("right"), b: rb("bottom") };
   }
   function planMargin() {
@@ -1823,7 +1828,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var benchRows = {}, SROWS = mode !== "size" && showDims(mode) && state.drain === "point" ? seatRows() : {};
     Object.keys(SROWS).forEach(function (j) { benchRows[edgeSide(+j) || "e" + j] = true; });
     // where a seat row splits its wall, and whether a piece is too short for its number (that number then sits outside the row)
-    var rowShort = seatRowShort(SROWS);   // a short number on the top or left row goes out past the drain bubbles
+    var rowShort = state.shape === "rect" ? lastRowShort : {};   // a short number on the top or left row goes out past the drain bubbles
     var shortPush = 18 * k;
     var benchPush = 24 * k, topExtra = benchRows.top && benchRows.left ? 32 * k : 0;   // rows on the top and left: the top row moves out so the left row's bubble fits under it
     // overall dimensions (A, B) are the outermost lines: any seat row on that side sits between them and the pan
