@@ -139,13 +139,16 @@ p { margin: 0; }
 .step-btn { width: 44px; flex: none; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 20px; cursor: pointer; }
 .step-btn:hover { border-color: var(--accent); }
 .flatsides-head { font-weight: 600; font-size: 14px; margin-top: 6px; }
-.flatsides.compact { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; margin-top: 4px; }
+.flatsides.compact { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 4px 8px; margin-top: 4px; }
+.flatlink { align-self: start; margin-top: 26px; width: 38px; height: 38px; display: inline-grid; place-items: center; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.flatlink:hover { border-color: var(--accent); color: var(--accent); }
+.flatlink[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); }
 .field.mini { margin: 0; min-width: 0; }
 .field.mini label { display: flex; justify-content: center; margin-bottom: 4px; }
 .field.mini .inputrow { gap: 2px; }
 .field.mini .inputrow input { font-size: 15px; padding: 8px 4px; text-align: center; min-width: 0; width: 100%; border-radius: 6px; }
 .field.mini .echo { font-size: 11px; text-align: center; margin-top: 2px; min-height: 1.2em; }
-@media (max-width: 520px) { .flatsides.compact { gap: 4px 6px; } .field.mini .inputrow input { font-size: 14px; padding: 8px 2px; } }
+@media (max-width: 520px) { .flatsides.compact { gap: 4px 6px; } .flatlink { width: 34px; height: 36px; } .field.mini .inputrow input { font-size: 14px; padding: 8px 2px; } }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .echo { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); margin-top: 4px; min-height: 1.4em; }
 .echo.err { color: var(--bad); font-family: var(--font-body); }
@@ -1043,7 +1046,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var t = ((B.p[0] - A.p[0]) * B.d[1] - (B.p[1] - A.p[1]) * B.d[0]) / cr;
       return [A.p[0] + t * A.d[0], A.p[1] + t * A.d[1]];
     }
-    var bench = function (j) { return S.filter(function (q) { return q.type === "bench" && q.e === j && q.D > ws[j] + 1e-9; })[0]; };
+    // a bench only moves the line where it reaches into the sloped area: one sitting inside a wide flat spot on the
+    // neighbouring side (past where that side's flat spot begins) leaves the original flat spot line as it was
+    var bench = function (j) {
+      var lo = ws[(j - 1 + n) % n], hi = E[j].len - ws[(j + 1) % n];
+      return S.filter(function (q) { return q.type === "bench" && q.e === j && q.D > ws[j] + 1e-9 && q.off + q.L > lo + 1e-9 && q.off < hi - 1e-9; })[0];
+    };
     var corner = function (i) { return S.filter(function (q) { return q.type === "corner" && q.v === i; })[0]; };
     var startsAt = function (bq, j) { return !!bq && bq.off <= ws[(j - 1 + n) % n] + 1e-9; };
     var endsAt = function (bq, j) { return !!bq && bq.off + bq.L >= E[j].len - ws[(j + 1) % n] - 1e-9; };
@@ -1698,6 +1706,11 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   function refreshLive() { if (live) live(); renderActions(); save(); }
 
   /* ---------- Icons ---------- */
+  function linkIcon(on) {   // a chain link; broken apart when the sides are unlinked
+    return on
+      ? '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6.6 9.4l2.8-2.8"/><path d="M7.2 4.6l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3"/><path d="M8.8 11.4l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3"/></svg>'
+      : '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7.2 4.6l1.3-1.3a2.6 2.6 0 0 1 3.7 3.7l-1.3 1.3"/><path d="M8.8 11.4l-1.3 1.3a2.6 2.6 0 0 1-3.7-3.7l1.3-1.3"/><path d="M2 2.5l1.6 1M14 13.5l-1.6-1M10.5 2v1.6M5.5 14v-1.6"/></svg>';
+  }
   function drainIcon(id) {
     var lines = id === "linear"
       ? '<path d="M10 70L22 23M90 70L78 23" stroke="currentColor" stroke-opacity="0.35" stroke-width="1"/><rect x="22" y="16" width="56" height="7" rx="3.5" fill="currentColor"/>'
@@ -3167,15 +3180,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           '<div class="group"><span class="label">Perimeter Flat Spot</span>' +
             (flatPer() ? '<button type="button" class="linkish flat-reset" id="flatreset">Reset</button>' : "") +
             (flatPer() ? (flatEditing
-                ? '<div class="flatsides compact">' + flatWidths().map(function (w, i) { return miniField("pf" + i, "Flat spot F" + (i + 1), w); }).join("") + "</div>" +
+                ? '<div class="flatsides compact">' + flatWidths().map(function (w, i) { return miniField("pf" + i, "Flat spot F" + (i + 1), w); }).join("") +
+                    '<button type="button" class="flatlink" id="flatlink" aria-pressed="' + (P.flatLink ? "true" : "false") + '" aria-label="' + (P.flatLink ? "All sides linked: click to set each side on its own" : "Sides set on their own: click to link all sides") + '" title="' + (P.flatLink ? "Linked: all sides the same. Click to unlink." : "Unlinked. Click to keep all sides the same.") + '">' + linkIcon(P.flatLink) + "</button></div>" +
                   '<button type="button" class="linkish flat-done" id="flatdone">Done</button>'
                 : '<div class="flatval wrap"><span id="flatval">' + flatText() + '</span><button type="button" class="pencil" id="flatsedit" aria-label="Change each side of the flat spot"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></div>') +
               "</div>" : "") +
             (flatPer() ? "" : '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
-              (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the perimeter flat spot width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
-              (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div>" +
-            '<div id="flatbox"' + (P.flatCustom ? "" : " hidden") + ">" + numField("pf", "Perimeter Flat Spot width", "", flatW()) + "</div>" +
-            '<button type="button" class="linkish" id="flatper">Set each side separately</button></div>') +
+              ('<button type="button" class="pencil" id="flatedit" aria-label="Change the perimeter flat spot width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
+              (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div></div>") +
           '<div class="group"><span class="label">Seats &amp; Benches: <span class="sub">The floor under each one stays flat.</span></span>' +
             seatList().map(function (q) {
               var list = q.type === "corner" ? RULES.seats.corner : RULES.seats.bench.filter(function (m) { return m.len <= q.len + 1e-9 || m.id === q.M.id; });   // only benches that fit this side
@@ -3202,18 +3214,22 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var ce = document.getElementById("customedit"); if (ce) ce.addEventListener("click", openCustom);
     // pencil: switch to a typed width, starting from the current one; it then stays put when the drain moves
     var fe = document.getElementById("flatedit");
-    if (fe) fe.addEventListener("click", function () { P.flat = flatW(); P.flatCustom = true; renderPoint(); refreshLive(); var inp = document.getElementById("in-pf"); if (inp) { inp.focus(); inp.select(); } });
+    // pencil: open the four sides, linked so typing one changes them all; the link button unlinks them
+    if (fe) fe.addEventListener("click", function () {
+      P.flatSides = flatWidths(); P.flat = flatW(); P.flatCustom = true; P.flatPer = true; P.flatLink = true; flatEditing = true;
+      renderPoint(); refreshLive(); var i0 = document.getElementById("in-pf0"); if (i0) { i0.focus(); i0.select(); }
+    });
+    var fl = document.getElementById("flatlink");
+    if (fl) fl.addEventListener("click", function () {
+      if (!P.flatLink) { var w0 = flatWidths()[0]; P.flatSides = flatWidths().map(function () { return w0; }); P.flat = w0; }   // relink: every side takes F1's width
+      P.flatLink = !P.flatLink; renderPoint(); refreshLive();
+    });
     var fa = document.getElementById("flatauto");
     if (fa) fa.addEventListener("click", function () { P.flatCustom = false; renderPoint(); refreshLive(); });
     bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
-    var fper = document.getElementById("flatper");
-    if (fper) fper.addEventListener("click", function () {
-      P.flatSides = flatWidths(); P.flat = flatW(); P.flatCustom = true; P.flatPer = true; flatEditing = true;
-      renderPoint(); refreshLive();
-    });
     var frs = document.getElementById("flatreset");   // back to the standard flat spot on every side
     if (frs) frs.addEventListener("click", function () {
-      P.flatPer = false; P.flatSides = null; P.flatCustom = false; flatEditing = false;
+      P.flatPer = false; P.flatSides = null; P.flatCustom = false; P.flatLink = false; flatEditing = false;
       renderPoint(); refreshLive();
     });
     var fse = document.getElementById("flatsedit"), fdn = document.getElementById("flatdone");
@@ -3222,7 +3238,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (flatPer() && flatEditing) flatWidths().forEach(function (w, i) {
       var lb = document.querySelector('label[for="in-pf' + i + '"]');
       if (lb) lb.insertAdjacentHTML("afterbegin", '<span class="dimbadge grey" aria-hidden="true">F' + (i + 1) + "</span>");
-      bindNum("pf" + i, function () { return flatWidths()[i]; }, function (v) { var S = flatWidths(); S[i] = v; P.flatSides = S; }, function (v) {
+      bindNum("pf" + i, function () { return flatWidths()[i]; }, function (v) {
+        var S = flatWidths();
+        if (P.flatLink) { S = S.map(function () { return v; }); P.flat = v; S.forEach(function (_, k) { if (k !== i) setField("pf" + k, v); }); }
+        else S[i] = v;
+        P.flatSides = S;
+      }, function (v) {
         return v < RULES.flatSpot.min ? "Use " + fmt(RULES.flatSpot.min) + " or more." : "";
       });
     });
