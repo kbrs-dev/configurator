@@ -1741,11 +1741,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     cuts.sort(function (a1, b1) { return a1 - b1; });
     return cuts.filter(function (c, i) { return i === 0 || c - cuts[i - 1] > 0.01; });
   }
+  function benchFit(text) { return text.length * 6.4 * k + 4; }   // room a seat measurement needs to keep its number on the line
   function seatRowShort(R) {
     var out = {}, sc = (VB_W - 2 * (58 * k + 8)) / Math.max(state.w, 1);
     Object.keys(R).forEach(function (jk) {
       var c = seatRowCuts(+jk, R), sd = edgeSide(+jk);
-      for (var i = 1; i < c.length; i++) if ((c[i] - c[i - 1]) * sc < fmt(c[i] - c[i - 1]).length * 6.4 * k + 12) out[sd || "e" + jk] = true;
+      for (var i = 1; i < c.length; i++) if ((c[i] - c[i - 1]) * sc < benchFit(fmt(c[i] - c[i - 1]))) out[sd || "e" + jk] = true;
     });
     return out;
   }
@@ -2493,7 +2494,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var len = vertical ? Math.abs(yb2 - ya) : Math.abs(xb - xa);
     if (len < 0.5) return "";
     var col = warn ? "var(--bad)" : tone === "bench" ? "var(--bench)" : tone ? "var(--drain2)" : "var(--accent)", mk = warn ? "url(#rtick)" : tone === "bench" ? "url(#btick)" : tone ? "url(#gtick)" : "url(#atick)";
-    var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= need, out = (6 * k + 12 * k) * (outSign || 1);
+    var fs = 10.5 * k, need = text.length * 6.4 * k + 12, fits = len >= (tone === "bench" ? benchFit(text) : need), out = (6 * k + 12 * k) * (outSign || 1);
     var line = '<line x1="' + xa + '" y1="' + ya + '" x2="' + xb + '" y2="' + yb2 + '" stroke="' + col + '" stroke-width="1" marker-start="' + mk + '" marker-end="' + mk + '"/>';
     var attrs = 'font-family="var(--font-mono)" font-size="' + fs + '" fill="' + col + '" text-anchor="middle"';
     var bw = need, bh = 16 * k;
