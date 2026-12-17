@@ -284,16 +284,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 .form-head .meta { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-2); text-align: right; }
 .form-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 @media (max-width: 700px) { .form-grid { grid-template-columns: minmax(0, 1fr); } .form-head .meta { text-align: left; } }
-.form-drawing.with-side { gap: 12px; }
-.form-drawing.with-side svg { flex: 1 1 auto; min-width: 0; }
-.hts-side { flex: 0 0 300px; align-self: center; border: 1.5px dashed var(--warn); border-radius: 8px; background: var(--warn-soft); padding: 10px 12px; }
-@media (max-width: 700px) { .form-drawing.with-side { flex-direction: column; align-items: stretch; } .hts-side { flex: none; } }
-.hts-head { margin: 0 0 6px; font-size: 13px; }
-.hts-side .form-table.hts { font-size: 12px; }
-.hts-side .form-table th, .hts-side .form-table td { border-top-color: color-mix(in srgb, var(--warn) 35%, transparent); }
-.form-table.hts thead th { font-size: 10.5px; white-space: nowrap; text-transform: uppercase; letter-spacing: .04em; }
-.form-table.hts th:first-child { width: auto; white-space: nowrap; }
-.form-table.hts td, .form-table.hts thead th + th { text-align: right; padding-left: 12px; font-family: var(--font-mono); }
 .form-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .form-table th { text-align: left; font-weight: 500; color: var(--ink-2); padding: 7px 10px 7px 0; vertical-align: top; width: 40%; border-top: 1px solid var(--line); }
 .form-table td { padding: 7px 0; font-weight: 600; border-top: 1px solid var(--line); vertical-align: top; }
@@ -3640,14 +3630,6 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       "</tbody></table></div>";
   }
   // Build notes and the raw order data: internal only (they use T codes and CAD terms)
-  // CAD cut heights, kept off the drawing: above the drain (zero plane = 0) and up from the bottom of the pan
-  function heightsTable() {
-    var t = t2(), zp = t.zeroPlane, h4 = function (v) { return (Math.round(v * 10000) / 10000).toFixed(4); };
-    var r = [["Drain (ZP)", "0", h4(zp)], [t.ramp ? "Walls / ramp line" : "All walls", "+" + h4(t.rise), h4(zp + t.rise)]];
-    if (t.ramp) r.push(["Ramp end corners", "+" + h4(t.farHeight), h4(zp + t.farHeight)], ["Ramp rise", "\u0394 " + h4(t.farHeight - t.rise), ""]);
-    return '<h4 class="hts-head">CAD heights (inches)</h4><div class="tablewrap"><table class="form-table hts"><thead><tr><th></th><th>Above drain</th><th>From bottom</th></tr></thead><tbody>' +
-      r.map(function (x) { return "<tr><th>" + x[0] + '</th><td class="num">' + x[1] + '</td><td class="num">' + x[2] + "</td></tr>"; }).join("") + "</tbody></table></div>";
-  }
   function internalNotesHtml() {
     return '<div class="int-extra">' + rulesBox(["size", state.drain === "linear" ? "linear" : "point", "ship"]) +
       '<details class="rules"><summary>What gets sent with the order</summary><div class="tablewrap"><table class="specs"><tbody>' +
@@ -3658,8 +3640,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     $sheetBody.innerHTML =
       '<div class="form-head"><div><h3>Custom ShowerSlope order</h3><p class="lede">KBRS \u00b7 draft from the online configurator</p></div>' +
         '<div class="meta">' + today + "<br>" + (state.job ? esc(state.job) : "No job name yet") + "<br>" + (allValid() ? "Ready for review" : "Not finished") + "</div></div>" +
-      '<div class="form-drawing big' + (showInternal && state.drain === "point" ? ' with-side' : '') + '"><svg id="formplan" viewBox="0 0 400 300" role="img" aria-label="Order drawing"></svg>' +
-        (showInternal && state.drain === "point" ? '<aside class="hts-side">' + heightsTable() + "</aside>" : "") + "</div>" +
+      '<div class="form-drawing big"><svg id="formplan" viewBox="0 0 400 300" role="img" aria-label="Order drawing"></svg></div>' +
       '<div class="form-grid">' +
         '<table class="form-table">' + customerRows().map(function (r) { return "<tr><th>" + r[0] + '</th><td class="' + (r[2] ? "num" : "") + '">' + esc(r[1]) + "</td></tr>"; }).join("") + "</table>" +
       '<div class="form-notes"><strong>Notes:</strong> ' + customerNotes().join(" ") + "</div></div>" +
