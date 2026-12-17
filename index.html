@@ -3004,7 +3004,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         n = [n[0] / nl, n[1] / nl, n[2] / nl];
         if (f.out) n = [f.out[0], 0, f.out[1]].map(function (q) { return -q; });   // walls face out of the pan
         else if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
-        var dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]), k2 = f.out ? 0.86 + 0.14 * dif : Math.max(0.72, Math.min(1, 0.92 + 2 * (dif - LIGHT[1])));   // level surfaces stay light; slope faces brighten or darken with their tilt   // foam sides stay bright white
+        var dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]), k2 = f.out ? 0.86 + 0.14 * dif : Math.max(0.9, Math.min(1, 0.96 + 0.7 * (dif - LIGHT[1])));   // level surfaces stay light; slope faces brighten or darken with their tilt   // foam sides stay bright white
         return "rgb(" + f.c.map(function (v) { return Math.min(255, Math.round(v * k2)); }).join(",") + ")";
       };
       var path = function (pts) { pts.forEach(function (v, i) { var q = proj(v); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); };
