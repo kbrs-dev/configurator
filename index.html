@@ -1733,12 +1733,28 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function twoDrainExtra() { return twoDrains() && showDims(planMode) ? 32 * k : 0; }
   // Room around the pan on each side (in drawing terms, before turning). Plain pans with measurements get just what each side holds.
+  // seat rows on the top or left wall with a piece too short for its number: that number goes further out and the
+  // overall size line moves out past it (sc: drawing scale, estimated from the drawing width when it isn't known yet)
+  function seatRowCuts(j, R) {
+    var L = panEdges()[j].len, cuts = [0, L];
+    R[j].forEach(function (it) { cuts.push(clamp(it.a, 0, L), clamp(it.b, 0, L)); });
+    cuts.sort(function (a1, b1) { return a1 - b1; });
+    return cuts.filter(function (c, i) { return i === 0 || c - cuts[i - 1] > 0.01; });
+  }
+  function seatRowShort(R) {
+    var out = {}, sc = (VB_W - 2 * (58 * k + 8)) / Math.max(state.w, 1);
+    Object.keys(R).forEach(function (jk) {
+      var c = seatRowCuts(+jk, R), sd = edgeSide(+jk);
+      for (var i = 1; i < c.length; i++) if ((c[i] - c[i - 1]) * sc < fmt(c[i] - c[i - 1]).length * 6.4 * k + 12) out[sd || "e" + jk] = true;
+    });
+    return out;
+  }
   function planMargins() {
     var M = planMargin(), ex = twoDrainExtra();
     if (state.shape !== "rect" || !showDims(planMode) || state.drain !== "point") return { t: M, l: M, r: M + ex, b: M + ex };
     var on = {}, tw = ex, R = seatRows();
     Object.keys(R).forEach(function (j) { on[edgeSide(+j)] = true; });
-    var tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0) + (side === "top" && on.top && on.left ? 32 * k : 0); };
+    var sh = seatRowShort(R), tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0) + (side === "top" && on.top && on.left ? 32 * k : 0) + (sh[side] ? 34 * k : 0); };
     var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0) + 8; };
     return { t: tl("top"), l: tl("left"), r: rb("right"), b: rb("bottom") };
   }
@@ -1805,9 +1821,12 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // seats and benches get red-orange position measurements on a row of their own outside a wall
     var benchRows = {}, SROWS = mode !== "size" && showDims(mode) && state.drain === "point" ? seatRows() : {};
     Object.keys(SROWS).forEach(function (j) { benchRows[edgeSide(+j) || "e" + j] = true; });
+    // where a seat row splits its wall, and whether a piece is too short for its number (that number then sits outside the row)
+    var rowShort = seatRowShort(SROWS);   // a short number on the top or left row goes out past the drain bubbles
+    var shortPush = 18 * k;
     var benchPush = 24 * k, topExtra = benchRows.top && benchRows.left ? 32 * k : 0;   // rows on the top and left: the top row moves out so the left row's bubble fits under it
     // overall dimensions (A, B) are the outermost lines: any seat row on that side sits between them and the pan
-    var aOff = ovr + (benchRows.top ? 20 * k + topExtra : 0), bOff = ovr + (benchRows.left ? 20 * k : 0);
+    var aOff = ovr + (benchRows.top ? 20 * k + topExtra + (rowShort.top ? shortPush + 16 * k : 0) : 0), bOff = ovr + (benchRows.left ? 20 * k + (rowShort.left ? shortPush + 16 * k : 0) : 0);
     if (!isC) out.push(dimLine(x0, y0 - aOff, xr, y0 - aOff, fmt(state.w), dimA, false));
     // a neo angled at the front left has its straight side wall on the left, so the overall width goes on the right
     var bRight = state.shape === "neo" && state.neo.corner === "fl", bx0 = bRight ? xr + (showDims(mode) ? (twoDrains() ? 96 : 46) : 14) * k : x0 - bOff;
@@ -1942,10 +1961,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var j = +jk, E = panE[j], items = SROWS[jk], dOut = rowOut(j), sd = edgeSide(j), vert = Math.abs(E.d[1]) > Math.abs(E.d[0]);
       var at = function (along, outn) { return [E.a[0] + E.d[0] * along + E.n[0] * outn, E.a[1] + E.d[1] * along + E.n[1] * outn]; };
       var osg = vert ? (-E.n[0] >= 0 ? 1 : -1) : (-E.n[1] >= 0 ? 1 : -1);   // short measurements put their number on the outside
-      var cuts = [0, E.len];
-      items.forEach(function (it) { cuts.push(clamp(it.a, 0, E.len), clamp(it.b, 0, E.len)); });
-      cuts.sort(function (a1, b1) { return a1 - b1; });
-      cuts = cuts.filter(function (c, i) { return i === 0 || c - cuts[i - 1] > 0.01; });
+      if ((sd === "top" || sd === "left") && rowShort[sd]) osg *= 1 + shortPush / (18 * k);   // further out, clear of the drain bubbles
+      var cuts = seatRowCuts(j, SROWS);
       for (var ci = 1; ci < cuts.length; ci++) {
         var r0 = at(cuts[ci - 1], -dOut), r1 = at(cuts[ci], -dOut);
         out.push(accDim(X(r0[0]), Y(r0[1]), X(r1[0]), Y(r1[1]), fmt(cuts[ci] - cuts[ci - 1]), vert, false, "bench", osg));
