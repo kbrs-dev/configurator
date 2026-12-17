@@ -138,12 +138,21 @@ p { margin: 0; }
 .inputrow input[aria-invalid="true"] { border-color: var(--bad); }
 .step-btn { width: 44px; flex: none; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font-size: 20px; cursor: pointer; }
 .step-btn:hover { border-color: var(--accent); }
+.flatsides-head { font-weight: 600; font-size: 14px; margin-top: 6px; }
+.flatsides.compact { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 8px; margin-top: 4px; }
+.field.mini { margin: 0; min-width: 0; }
+.field.mini label { display: flex; justify-content: center; margin-bottom: 4px; }
+.field.mini .inputrow { gap: 2px; }
+.field.mini .inputrow input { font-size: 12px; letter-spacing: -0.6px; padding: 7px 0; text-align: center; min-width: 0; width: 100%; border-radius: 6px; }
+.field.mini .step-btn { width: 18px; font-size: 14px; padding: 0; border-radius: 6px; }
+.field.mini .echo { font-size: 11px; text-align: center; margin-top: 2px; min-height: 1.2em; }
+@media (max-width: 520px) { .flatsides.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; } .field.mini .step-btn { width: 30px; font-size: 16px; } .field.mini .inputrow input { font-size: 14px; letter-spacing: 0; } }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .echo { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); margin-top: 4px; min-height: 1.4em; }
 .echo.err { color: var(--bad); font-family: var(--font-body); }
 .check { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .flatval { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 17px; font-weight: 500; }
 .pencil { width: 36px; height: 36px; display: inline-grid; place-items: center; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; }
 .pencil:hover { border-color: var(--accent); color: var(--accent); }
@@ -1636,6 +1645,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var el = $step.querySelector('[data-seg="' + name + '"]');
     if (!el) return;
     el.querySelectorAll("button").forEach(function (b) { b.addEventListener("click", function () { fn(b.dataset.val); }); });
+  }
+  // A small stepper (minus, value, plus) for rows of fields like the flat spot on each side; the label is filled in by the caller
+  function miniField(id, label, value) {
+    return '<div class="field mini"><label for="in-' + id + '"><span class="vh">' + label + "</span></label>" +
+      '<div class="inputrow"><button type="button" class="step-btn" data-nudge="' + id + '" data-dir="-1" aria-label="' + label + ' minus 1/16 inch">\u2212</button>' +
+      '<input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmt(value, true) + '">' +
+      '<button type="button" class="step-btn" data-nudge="' + id + '" data-dir="1" aria-label="' + label + ' plus 1/16 inch">+</button></div>' +
+      '<div class="echo" id="echo-' + id + '"></div></div>';
   }
   function numField(id, label, sub, value) {
     return '<div class="field"><label for="in-' + id + '">' + label + (sub ? ' <span class="sub">' + sub + "</span>" : "") + "</label>" +
@@ -3150,7 +3167,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             numField("px2", "Drain 2 center", "", P.x2) + numField("py2", "Drain 2 center", "", P.y2) + "</div>" : "") +
           '<div class="group"><span class="label">Perimeter Flat Spot: <span class="sub">Cut-to-Fit on site as needed for field adjustments.</span></span>' +
             (flatPer() ? (flatEditing
-                ? '<div class="flatsides">' + flatWidths().map(function (w, i) { return numField("pf" + i, "Flat spot", "", w); }).join("") + "</div>" +
+                ? '<div class="flatsides-head">Flat spot</div><div class="flatsides compact">' + flatWidths().map(function (w, i) { return miniField("pf" + i, "Flat spot F" + (i + 1), w); }).join("") + "</div>" +
                   '<button type="button" class="linkish" id="flatdone">Done</button> \u00a0 '
                 : '<div class="flatval wrap"><span id="flatval">' + flatText() + '</span><button type="button" class="pencil" id="flatsedit" aria-label="Change each side of the flat spot"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></div>') +
               '<button type="button" class="linkish" id="flatper">Use one width for all sides</button></div>' : "") +
