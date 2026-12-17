@@ -2900,7 +2900,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var P = poly(), bx = P.map(function (p) { return p[0]; }), by = P.map(function (p) { return p[1]; });
     var cx = (Math.min.apply(null, bx) + Math.max.apply(null, bx)) / 2, cy = (Math.min.apply(null, by) + Math.max.apply(null, by)) / 2;
     var span = Math.max(Math.max.apply(null, bx) - Math.min.apply(null, bx), Math.max.apply(null, by) - Math.min.apply(null, by));
-    var COL = { slope: [236, 238, 237], flat: [214, 220, 218], ramp: [226, 230, 228], foam: [252, 252, 250], base: [111, 120, 125], recess: [124, 134, 138], hole: [44, 50, 54] };
+    var COL = { slope: [230, 233, 232], flat: [214, 220, 218], ramp: [226, 230, 228], foam: [252, 252, 250], base: [111, 120, 125], recess: [124, 134, 138], hole: [44, 50, 54] };
     var model = null;
     // the model, in inches: x across, y up, z = plan y. Faces: {p: [[x,y,z]…], c, layer, holes?, flat?}
     function mesh() {
@@ -2986,6 +2986,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         var zc = dx * fw[0] + dy * fw[1] + dz * fw[2], xc = dx * rt[0] + dy * rt[1] + dz * rt[2], yc = dx * up[0] + dy * up[1] + dz * up[2];
         return [W / 2 + xc / zc * foc, H / 2 - yc / zc * foc, zc];
       };
+      // the light comes from over the viewer's left shoulder and turns with the view, so the slope faces always read
+      var hx = rt[0], hz = rt[2], fx = fw[0], fz = fw[2], hl = Math.hypot(fx, fz) || 1;
+      var lv = [-0.6 * hx - 0.4 * fx / hl, 0.55, -0.6 * hz - 0.4 * fz / hl], ll = Math.hypot(lv[0], lv[1], lv[2]);
+      LIGHT = [lv[0] / ll, lv[1] / ll, lv[2] / ll];
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
       g.lineJoin = "round";
       var shade = function (f) {
@@ -2994,13 +2998,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         n = [n[0] / nl, n[1] / nl, n[2] / nl];
         if (f.out) n = [f.out[0], 0, f.out[1]].map(function (q) { return -q; });   // walls face out of the pan
         else if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
-        var dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]), k2 = f.out ? 0.86 + 0.14 * dif : Math.min(1.03, 0.97 + 1.4 * (dif - LIGHT[1]));   // level surfaces stay light; slope faces brighten or darken with their tilt   // foam sides stay bright white
+        var dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]), k2 = f.out ? 0.86 + 0.14 * dif : Math.max(0.78, Math.min(1, 0.97 + 1.4 * (dif - LIGHT[1])));   // level surfaces stay light; slope faces brighten or darken with their tilt   // foam sides stay bright white
         return "rgb(" + f.c.map(function (v) { return Math.min(255, Math.round(v * k2)); }).join(",") + ")";
       };
       var path = function (pts) { pts.forEach(function (v, i) { var q = proj(v); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); };
-      // a soft shadow on the floor under the pan
-      g.save(); g.beginPath(); path(P.map(function (q) { return [q[0] - cx + span * 0.03, 0, q[1] - cy + span * 0.03]; }));
-      g.shadowColor = "rgba(0,0,0,0.28)"; g.shadowBlur = 24; g.fillStyle = "rgba(0,0,0,0.18)"; g.fill(); g.restore();
       // painter's order: walls facing the camera, then the top, layer by layer, far to near within a layer
       var list = model.faces.filter(function (f) {
         if (!f.out) return true;
