@@ -285,6 +285,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
 .form-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 @media (max-width: 700px) { .form-grid { grid-template-columns: minmax(0, 1fr); } .form-head .meta { text-align: left; } }
 .form-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.form-table td { white-space: pre-line; }
 .form-table th { text-align: left; font-weight: 500; color: var(--ink-2); padding: 7px 10px 7px 0; vertical-align: top; width: 40%; border-top: 1px solid var(--line); }
 .form-table td { padding: 7px 0; font-weight: 600; border-top: 1px solid var(--line); vertical-align: top; }
 .form-table td.num, .internal td { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -1015,9 +1016,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     out.forEach(function (q, i) { q.label = "S" + (i + 1); });
     return out;
   }
-  function seatText(f) {
-    var list = seatList();
-    return list.map(function (q) { return q.label + " " + q.M.name; }).join(" \u00b7 ");
+  // one line per seat: "S1: (bench) 34″ × 14″ × 20″" (sep: what goes between the lines)
+  function seatText(sep) {
+    var x = "\u00a0\u00d7\u00a0";   // no break inside a size
+    return seatList().map(function (q) {
+      var M = q.M, kind = q.type === "bench" ? "bench" : /ledge/i.test(M.name) ? "leg ledge" : "corner seat";
+      var dims = q.type === "bench" ? [M.len, M.depth, M.h] : [M.leg, M.leg, M.h];
+      return q.label + ": (" + kind + ") " + dims.map(function (v) { return fmt(v); }).join(x);
+    }).join(sep || "\n");
   }
   function polysOverlap(A, B) {
     for (var i = 0; i < A.length; i++) for (var j = 0; j < B.length; j++) if (segsCross(A[i], A[(i + 1) % A.length], B[j], B[(j + 1) % B.length])) return true;
@@ -3760,7 +3766,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
             row("Shape and size", shapeName(), shapeSummary() + " \u00b7 " + (panArea() / 144).toFixed(1) + " sq ft \u00b7 slopes " + RULES.slope, stepIndex("size")) +
             row("Drain", drainLine, drainSub, stepIndex("location")) +
             row(state.drain === "point" ? "Perimeter Flat Spot" : "Flat areas", state.drain === "point" ? flatText() + (state.point.flatCustom && !flatPer() ? " custom" : "") : (state.linear.flat.on && flatSidesText() ? fmt(state.linear.flat.width) + " along " + flatSidesText() : "None"), "", stepIndex("location")) +
-            (seatList().length ? row("Seats & benches", seatText(), "", stepIndex("location")) : "") +
+            (seatList().length ? row("Seats & benches", seatText("<br>"), "", stepIndex("location")) : "") +
             (state.drain === "point" && t2().ramp ? row("Ramp", "Ramp included, " + fmt(Math.round(t2().ramp.perFt * 16) / 16) + " per foot", "Approx. " + fmt(r16(t2().ramp.rise)) + " rise", stepIndex("location")) : "") +
             (state.drain === "point" && tileNote(steepInfo().max) ? row("Slope near drain", "Up to " + perFtText(steepInfo().max), "Smaller tile recommended near the drain; " + (steepInfo().acked ? "approved" : "not yet approved"), stepIndex("location")) : "") +
             (state.drain === "point" && steepInfo().steep ? row("Steep slope", "Up to " + perFtText(steepInfo().max) + " near the drain", "Steeper than code (" + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + " max)" + (steepInfo().acked ? " \u00b7 you accepted this" : ""), stepIndex("location")) : "") +
