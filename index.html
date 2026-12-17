@@ -3490,8 +3490,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
   function customerNotes() {
     var n = [
-      "All KBRS shower pans are sloped 1/4\u2033 per foot (2% nominal) to the drain.",
-      "Custom pans are made within a 1/8\u2033 tolerance of the measurements submitted; all dimensions, slopes and heights are nominal (approximate).",
+      "All KBRS shower pans are sloped 1/4\u2033 per foot (2% nominal) to the drain from its longest run.",
+      "Custom pans are manufactured within a 1/8\u2033 tolerance.",
       "Custom drawings are final and not eligible for refund or exchange once submitted into production.",
       "Shower pans larger than 85\u2033 \u00d7 144\u2033 (in either direction) are required to be cut for shipping."
     ];
@@ -3643,7 +3643,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       '<div class="form-drawing big"><svg id="formplan" viewBox="0 0 400 300" role="img" aria-label="Order drawing"></svg></div>' +
       '<div class="form-grid">' +
         '<table class="form-table">' + customerRows().map(function (r) { return "<tr><th>" + r[0] + '</th><td class="' + (r[2] ? "num" : "") + '">' + esc(r[1]) + "</td></tr>"; }).join("") + "</table>" +
-      '<div class="form-notes"><strong>Notes:</strong> ' + customerNotes().join(" ") + "</div></div>" +
+      '<div class="form-notes"><strong>Important:</strong> ' + customerNotes().join(" ") + "</div></div>" +
       (showInternal ? internalHtml() + internalNotesHtml() : "");
     drawPlan("form", false, "formplan");
   }
