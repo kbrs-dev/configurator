@@ -1942,6 +1942,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       seatTags.push((lead ? '<line x1="' + cxS + '" y1="' + cyS + '" x2="' + tg.x + '" y2="' + tg.y + '" stroke="var(--ink-2)" stroke-width="0.75" stroke-dasharray="3 2"/>' +
         '<circle cx="' + cxS + '" cy="' + cyS + '" r="' + 2.2 * k + '" fill="var(--ink-2)"/>' : "") + dimBadge(tg.x, tg.y, q.label, "var(--ink-2)"));
       }
+      if (q.type === "bench" && showDims(mode)) {   // the bench depth: wall to front edge, across the middle of the bench (its length is on the row outside)
+        var dw = q.at(q.off + q.L / 2, 0), df = q.at(q.off + q.L / 2, q.D), Eb = panE[q.e], vD = Math.abs(Eb.n[1]) > Math.abs(Eb.n[0]);
+        out.push(accDim(X(dw[0]), Y(dw[1]), X(df[0]), Y(df[1]), fmt(q.D), vD, false, "bench", 1));
+      }
       var ra = -planRot() * Math.PI / 180, so = function (d) { return [-d * Math.sin(ra), d * Math.cos(ra)]; }, o2 = so(9 * k);
       if (mode === "drain" && q.type === "bench") {   // drag a bench along its wall
         var p0 = q.at(q.off, q.D / 2), p1 = q.at(q.off + q.L, q.D / 2);
