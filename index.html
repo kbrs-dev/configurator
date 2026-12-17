@@ -3474,8 +3474,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       if (tileNote(siC.max)) rows.push(["Slope near drain", "Up to " + perFtText(siC.max) + "; smaller tile recommended near the drain \u2014 " + (siC.acked ? "customer approved" : "pending customer approval")]);
       if (siC.steep) rows.push(["Steep slope", "Up to " + perFtText(siC.max) + " near the drain (code max " + fmt(RULES.point.maxSlopePerFt) + " per foot, " + pctOf(RULES.point.maxSlopePerFt) + ") \u2014 " + "not recommended, " + (siC.acked ? "customer approved" : "pending customer approval")]);
       if (seatList().length) rows.push(["Seats & benches", seatText()]);
-      rows.push(["Thickness", fmt(t2().thickness), true]);
-      rows.push(["Finished height", finishedText(t2(), fmtDec), true]);
+      // one row: the pan thickness (with a ramp, the walls are lower than the ramp end)
+      var tF = t2(), fd = function (v) { return Math.abs(v - Math.round(v)) < 1e-6 ? fmt(v) : fmtDec(v); };
+      rows.push(["Finished Height", (tF.ramp ? fd(tF.finishedHeight) + " (pan thickness at the ramp end), " + fd(tF.wallHeight) + " at the walls" : fd(tF.thickness) + " (pan thickness)"), true]);
     } else if (state.drain === "linear") {
       var L = state.linear;
       rows.push(["Drain", fmt(L.length) + " " + byId(RULES.linear.types, L.type).name.toLowerCase()]);
