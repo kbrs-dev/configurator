@@ -991,6 +991,23 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       c.sort(function (x, y) { return (rows[y.j] ? 1 : 0) - (rows[x.j] ? 1 : 0) || rank[edgeSide(x.j)] - rank[edgeSide(y.j)]; });
       (rows[c[0].j] = rows[c[0].j] || []).push({ q: q, a: c[0].a, b: c[0].b });
     });
+    // bench depth: once per wall (benches on a wall share a depth), as a piece of the row on the square wall beside the
+    // bench nearest a corner, measured out from the corner (dep: true; no bubble of its own)
+    var byWall = {}, own = {};
+    Object.keys(rows).forEach(function (j) { own[j] = true; });   // walls that already carry seat measurements keep them on their own
+    S.forEach(function (q) { if (q.type === "bench") (byWall[q.e] = byWall[q.e] || []).push(q); });
+    Object.keys(byWall).forEach(function (jk) {
+      var j = +jk, len = E[j].len, jp = (j - 1 + n) % n, jn = (j + 1) % n, perp = function (o) { return Math.abs(E[j].d[0] * E[o].d[0] + E[j].d[1] * E[o].d[1]) < 1e-6; };
+      var depths = {};
+      byWall[j].sort(function (x, y) { return Math.min(x.off, len - x.off - x.L) - Math.min(y.off, len - y.off - y.L); }).forEach(function (q) {
+        if (depths[q.D]) return; depths[q.D] = true;
+        var toStart = q.off <= len - q.off - q.L, o = toStart ? jp : jn, ok = function (w) { return perp(w) && !own[w]; };
+        if (!ok(o)) o = toStart ? jn : jp;
+        if (!ok(o)) return;   // no square wall beside it: the depth is drawn across the bench instead
+        var it = o === jp ? { q: q, a: E[jp].len - q.D, b: E[jp].len, dep: true, end: 0 } : { q: q, a: 0, b: q.D, dep: true, end: len };
+        (rows[o] = rows[o] || []).push(it);
+      });
+    });
     return rows;
   }
   // Sides long enough for the shortest bench
@@ -1794,7 +1811,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var on = {}, tw = ex, R = seatRows();
     Object.keys(R).forEach(function (j) { on[edgeSide(+j)] = true; });
     var sh = {}, tl = function (side) { return 58 * k + 8 + (on[side] ? 24 * k : 0) + (side === "top" && on.top && on.left ? 32 * k : 0) + (sh[side] ? 34 * k : 0); };
-    var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 14 * k : 0) + 8; };
+    var rb = function (side) { return Math.max(16 * k + tw + 18 * k, on[side] ? 16 * k + tw + 28 * k + 22 * k : 0) + 8; };
     // the scale the drawing gets without the extra room decides which numbers are too short (the drawing uses the same answer)
     var sw = planRot() % 180 !== 0, aw = sw ? VB_H : VB_W, ah = sw ? VB_W : VB_H;
     var s0 = 0.98 * Math.min((aw - tl("left") - rb("right")) / Math.max(state.w, 1), (ah - tl("top") - rb("bottom")) / Math.max(state.d, 1));
@@ -1862,7 +1879,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (state.shape === "custom") { var PL = poly(); customDims(PL, X, Y, s, polyArea(PL) > 0 ? 1 : -1, mode === "size"); }   // count the dimension rows first
     var isC = state.shape === "custom", dr = (isC ? 20 + Math.max(1, customLanes) * 22 + 2 : 16) * k, ovr = (isC ? 42 : 14) * k;
     // seats and benches get red-orange position measurements on a row of their own outside a wall
-    var benchRows = {}, SROWS = mode !== "size" && showDims(mode) && state.drain === "point" ? seatRows() : {};
+    var benchRows = {}, SROWS = mode !== "size" && showDims(mode) && state.drain === "point" ? seatRows() : {}, SROWS_dep = {};
+    Object.keys(SROWS).forEach(function (j) { SROWS[j].forEach(function (it) { if (it.dep) SROWS_dep[it.q.e + ":" + it.q.D] = true; }); });
     Object.keys(SROWS).forEach(function (j) { benchRows[edgeSide(+j) || "e" + j] = true; });
     // where a seat row splits its wall, and whether a piece is too short for its number (that number then sits outside the row)
     var rowShort = state.shape === "rect" ? lastRowShort : {};   // a short number on the top or left row goes out past the drain bubbles
@@ -1942,8 +1960,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       seatTags.push((lead ? '<line x1="' + cxS + '" y1="' + cyS + '" x2="' + tg.x + '" y2="' + tg.y + '" stroke="var(--ink-2)" stroke-width="0.75" stroke-dasharray="3 2"/>' +
         '<circle cx="' + cxS + '" cy="' + cyS + '" r="' + 2.2 * k + '" fill="var(--ink-2)"/>' : "") + dimBadge(tg.x, tg.y, q.label, "var(--ink-2)"));
       }
-      if (q.type === "bench" && showDims(mode)) {   // the bench depth: wall to front edge, across the middle of the bench (its length is on the row outside)
-        var dw = q.at(q.off + q.L / 2, 0), df = q.at(q.off + q.L / 2, q.D), Eb = panE[q.e], vD = Math.abs(Eb.n[1]) > Math.abs(Eb.n[0]);
+      if (q.type === "bench" && showDims(mode) && !SROWS_dep[q.e + ":" + q.D] && SEATS.filter(function (o) { return o.type === "bench" && o.e === q.e && o.D === q.D; })[0] === q) {   // the bench depth: wall to front edge, across the middle of the bench (its length is on the row outside)
+        var dAt = q.off + Math.min(5, q.L / 4), dw = q.at(dAt, 0), df = q.at(dAt, q.D), Eb = panE[q.e], vD = Math.abs(Eb.n[1]) > Math.abs(Eb.n[0]);
         out.push(accDim(X(dw[0]), Y(dw[1]), X(df[0]), Y(df[1]), fmt(q.D), vD, false, "bench", 1));
       }
       var ra = -planRot() * Math.PI / 180, so = function (d) { return [-d * Math.sin(ra), d * Math.cos(ra)]; }, o2 = so(9 * k);
@@ -2009,15 +2027,22 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       var at = function (along, outn) { return [E.a[0] + E.d[0] * along + E.n[0] * outn, E.a[1] + E.d[1] * along + E.n[1] * outn]; };
       var osg = vert ? (-E.n[0] >= 0 ? 1 : -1) : (-E.n[1] >= 0 ? 1 : -1);   // short measurements put their number on the outside
       if ((sd === "top" || sd === "left") && rowShort[sd]) osg *= 1 + shortPush / (18 * k);   // further out, clear of the drain bubbles
-      var cuts = seatRowCuts(j, SROWS);
+      var cuts = seatRowCuts(j, SROWS), onlyDep = items.every(function (it) { return it.dep; });
+      if (onlyDep) cuts = cuts.filter(function (c) { return items.some(function (it) { return Math.abs(c - it.a) < 0.01 || Math.abs(c - it.b) < 0.01; }); });
       for (var ci = 1; ci < cuts.length; ci++) {
+        if (onlyDep && !items.some(function (it) { return Math.abs(it.a - cuts[ci - 1]) < 0.01 && Math.abs(it.b - cuts[ci]) < 0.01; })) continue;   // only the depth pieces
         var r0 = at(cuts[ci - 1], -dOut), r1 = at(cuts[ci], -dOut);
         out.push(accDim(X(r0[0]), Y(r0[1]), X(r1[0]), Y(r1[1]), fmt(cuts[ci] - cuts[ci - 1]), vert, false, "bench", osg));
       }
       cuts.forEach(function (a1) { var w0 = at(a1, 0), w1 = at(a1, -dOut); out.push(guide(X(w0[0]), Y(w0[1]), X(w1[0]), Y(w1[1]), "var(--bench)")); });
+      items.forEach(function (it) {   // the bench depth: its front edge carried across to the wall
+        if (!it.dep) return;
+        var bq = it.q, fc = bq.at(it.end ? bq.off + bq.L : bq.off, bq.D), wc = bq.at(it.end, bq.D);
+        out.push(guide(X(fc[0]), Y(fc[1]), X(wc[0]), Y(wc[1]), "var(--bench)"));
+      });
       var rp = at(0, -dOut), rq = at(E.len, -dOut), P0 = [X(rp[0]), Y(rp[1])], Q0 = [X(rq[0]), Y(rq[1])], startAt = prefersP(P0, Q0) ? 0 : E.len;
       items.sort(function (x, y) { return Math.abs((x.a + x.b) / 2 - startAt) - Math.abs((y.a + y.b) / 2 - startAt); });
-      items.forEach(function (it) { pendingS.push({ p: P0, q: Q0, label: it.q.label }); });   // placed once the D bubbles have their spots
+      items.forEach(function (it) { if (!it.dep) pendingS.push({ p: P0, q: Q0, label: it.q.label }); });   // placed once the D bubbles have their spots
     });
     if (FLv && (Math.max.apply(null, fws) > 0 || SEATS.length || RAMP)) out.push('<path d="' + pathOf(FLv, X, Y) + '" ' + fa + "/>");
     if (RAMP) {   // the ramp strip: shaded, full width (no flat spot through it), with a label
