@@ -162,6 +162,8 @@ p { margin: 0; }
 .dimbadge.bench { background: var(--bench); }
 .flatval.wrap { font-size: 14px; flex-wrap: wrap; row-gap: 6px; margin-bottom: 4px; }
 .group > .linkish { display: inline-block; align-self: flex-start; margin-top: 10px; font-size: 13px; min-height: 24px; }
+.group > .linkish.flat-reset { margin-top: -6px; }
+.group > .linkish.flat-done { margin-top: -6px; }
 .seat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 2px; background: var(--surface); }
 .seathead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; font-size: 14px; }
 .seathead .linkish { margin-left: auto; font-size: 13px; }
@@ -3156,18 +3158,19 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
           (drainModel().grates ? '<div class="group"><span class="label">Grate</span>' + seg("grate", RULES.point.grates, P.grate) + "</div>" : "") +
           (P.two ? "" : '<div class="group"><span class="label">Drain location</span>' + seg("centered", [{ id: "yes", name: "Center" }, { id: "no", name: "Custom" }], P.centered ? "yes" : "no") + "</div>") +
           '<div id="offsets"' + (P.centered && !P.two ? " hidden" : "") + ">" +
-            numField("px", P.two ? "Drain 1 center" : "Drain center", "", pos.x) +
-            numField("py", P.two ? "Drain 1 center" : "Drain center", "", pos.y) +
+            numField("px", P.two ? "Drain 1 Location" : "Drain Location", "", pos.x) +
+            numField("py", P.two ? "Drain 1 Location" : "Drain Location", "", pos.y) +
           "</div>" +
           (P.two ? '<div class="seat"><div class="seathead"><strong style="color:var(--drain2)">Drain 2</strong><button type="button" class="xbtn" id="deldrain" aria-label="Remove drain 2" title="Remove drain 2">\u2715</button></div>' +
             '<p class="hint" style="margin:0 0 8px">Each drain gets its own slope. The high line between them runs straight across, halfway between the drains.</p>' +
-            numField("px2", "Drain 2 center", "", P.x2) + numField("py2", "Drain 2 center", "", P.y2) + "</div>" : "") +
+            numField("px2", "Drain 2 Location", "", P.x2) + numField("py2", "Drain 2 Location", "", P.y2) + "</div>" : "") +
           '<div class="group"><span class="label">Perimeter Flat Spot</span>' +
+            (flatPer() ? '<button type="button" class="linkish flat-reset" id="flatreset">Reset</button>' : "") +
             (flatPer() ? (flatEditing
                 ? '<div class="flatsides compact">' + flatWidths().map(function (w, i) { return miniField("pf" + i, "Flat spot F" + (i + 1), w); }).join("") + "</div>" +
-                  '<button type="button" class="linkish" id="flatdone">Done</button> \u00a0 '
+                  '<button type="button" class="linkish flat-done" id="flatdone">Done</button>'
                 : '<div class="flatval wrap"><span id="flatval">' + flatText() + '</span><button type="button" class="pencil" id="flatsedit" aria-label="Change each side of the flat spot"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button></div>') +
-              '<button type="button" class="linkish" id="flatper">Use one width for all sides</button></div>' : "") +
+              "</div>" : "") +
             (flatPer() ? "" : '<div class="flatval"><span id="flatval">' + fmt(flatW()) + "</span>" +
               (P.flatCustom ? "" : '<button type="button" class="pencil" id="flatedit" aria-label="Change the perimeter flat spot width"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.3 2.3l2.4 2.4-8.4 8.4-3 .6.6-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>') +
               (P.flatCustom ? '<button type="button" class="linkish" id="flatauto">Set automatically</button>' : "") + "</div>" +
@@ -3203,9 +3206,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var fa = document.getElementById("flatauto");
     if (fa) fa.addEventListener("click", function () { P.flatCustom = false; renderPoint(); refreshLive(); });
     bindSeg("thick", function (v) { P.thickness = v; renderPoint(); refreshLive(); });
-    document.getElementById("flatper").addEventListener("click", function () {
-      if (flatPer()) { P.flatPer = false; flatEditing = false; }
-      else { P.flatSides = flatWidths(); P.flat = flatW(); P.flatCustom = true; P.flatPer = true; flatEditing = true; }
+    var fper = document.getElementById("flatper");
+    if (fper) fper.addEventListener("click", function () {
+      P.flatSides = flatWidths(); P.flat = flatW(); P.flatCustom = true; P.flatPer = true; flatEditing = true;
+      renderPoint(); refreshLive();
+    });
+    var frs = document.getElementById("flatreset");   // back to the standard flat spot on every side
+    if (frs) frs.addEventListener("click", function () {
+      P.flatPer = false; P.flatSides = null; P.flatCustom = false; flatEditing = false;
       renderPoint(); refreshLive();
     });
     var fse = document.getElementById("flatsedit"), fdn = document.getElementById("flatdone");
