@@ -111,7 +111,21 @@ p { margin: 0; }
 .vtx:hover .dot, .vtx.on .dot, .vtx:focus-visible .dot { opacity: 1; }
 @media (hover: none) { .vtx .dot { opacity: 0.5; } }
 .stage { position: relative; }
-.stagebar { display: flex; justify-content: flex-end; margin-bottom: 4px; }   /* the Rotate button gets its own row so it never covers the drawing */
+.stagebar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 4px; }
+.cdlg.v3d { width: min(960px, calc(100% - 24px)); max-height: calc(100dvh - 24px); }
+.v3d-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; }
+.v3d-head h3 { margin: 0; }
+.v3d-stage { position: relative; height: min(62vh, 560px); min-height: 260px; background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: grab; }
+.v3d-stage canvas { display: block; width: 100%; height: 100%; }
+.v3d-msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ink-2); font-size: 14px; padding: 16px; text-align: center; }
+.v3d-foot { padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 6px; }
+.v3d-foot .hint { margin: 0; }
+.v3d-ex { font-size: 13px; }
+.v3d-ex input { accent-color: var(--accent); }
+.v3d-key { margin: 0; font-size: 12px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.v3d-key .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); margin-left: 6px; }
+.v3d-key .sw:first-child { margin-left: 0; }
+.sw-flat { background: #bfcac7; } .sw-slope { background: #e4e7e5; } .sw-ramp { background: #d3ddd6; } .sw-foam { background: #fbfbf9; box-shadow: inset 0 -3px 0 #8a9399; }   /* the Rotate button gets its own row so it never covers the drawing */
 .rotate { min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13px var(--font-body); cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap; z-index: 1; }
 .rotate:hover { border-color: var(--accent); }
 .hint { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
@@ -1724,7 +1738,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   }
 
   function planHtml(id) {
-    return '<div class="stage sticky"><div class="stagebar"><button type="button" class="rotate" data-rotate aria-label="Rotate the drawing a quarter turn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotate view</button></div><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>';
+    return '<div class="stage sticky"><div class="stagebar"><button type="button" class="rotate" data-rotate aria-label="Rotate the drawing a quarter turn"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotate view</button>' + (state.drain === "point" ? '<button type="button" class="rotate" data-view3d aria-label="Open a 3D view of the pan"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 14 5v6l-6 3.5L2 11V5z M2 5l6 3.5L14 5 M8 8.5v6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>3D view</button>' : "") + '</div><svg id="' + id + '" viewBox="0 0 ' + VB_W + " " + VB_H + '" role="img" aria-label="Top view of the pan"></svg></div>';
   }
 
   function drawPlan(mode, keepView, targetId) {
@@ -1789,7 +1803,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var fa = 'fill="none" stroke="var(--ink-2)" stroke-width="0.75" stroke-dasharray="3 2"';
     // drawn at least 3px in from the edge so it stays visible on very large pans
     // at least 6px per inch of flat spot, so 1/2" always looks half as deep as 1" even on large pans
-    var fws = state.drain === "point" ? flatWidths() : [0], visW = fws.map(function (w) { return Math.max(w, w * 6 * k / s); });
+    // (only the first 2" are stretched, so a wide flat spot like 36" still lands exactly where it is)
+    var fws = state.drain === "point" ? flatWidths() : [0], visW = fws.map(function (w) { var w2 = Math.min(w, 2); return w + Math.max(0, w2 * 6 * k / s - w2); });
     var RAMP = mode !== "size" ? rampOn() : null, rampVisF = RAMP ? Math.max(RAMP.flat, RAMP.flat * 6 * k / s) : 0;
     if (RAMP) visW[RAMP.j] = RAMP.R;
     var IN = state.drain === "point" ? inset(PP, visW) : null, FLv = state.drain === "point" ? flatLine(visW) : null, SEATS = mode !== "size" ? seatList() : [];
@@ -1969,7 +1984,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       PP.forEach(function (a, i) {
         var b = PP[(i + 1) % PP.length], ddx = b[0] - a[0], ddy = b[1] - a[1], LL = Math.hypot(ddx, ddy) || 1;
         var inx = -ddy / LL * fsg, iny = ddx / LL * fsg, band = visW[i] * s, off = band >= 24 * k ? band / 2 : band + 13 * k;
-        out.push(dimBadge(X((a[0] + b[0]) / 2) + inx * off, Y((a[1] + b[1]) / 2) + iny * off, "F" + (i + 1), "var(--ink-2)"));   // grey, so they don't read as the blue drain measurements
+        // centered along this side's own stretch of the dashed line (not the whole wall), so it stays with its line
+        var c1 = IN[i], c2 = IN[(i + 1) % IN.length], ux = ddx / LL, uy = ddy / LL;
+        var t1 = (c1[0] - a[0]) * ux + (c1[1] - a[1]) * uy, t2m = (c2[0] - a[0]) * ux + (c2[1] - a[1]) * uy, tm = Math.max(0, Math.min(LL, (t1 + t2m) / 2));
+        out.push(dimBadge(X(a[0] + ux * tm) + inx * off, Y(a[1] + uy * tm) + iny * off, "F" + (i + 1), "var(--ink-2)"));   // grey, so they don't read as the blue drain measurements
       });
     }
     if (mode !== "size" && state.drain === "linear" && state.linear.flat.on) {
@@ -2861,6 +2879,177 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       });
     });
   }
+  /* ---------- 3D view: a popup model of the pan to spin around (flat spots, slope and thickness) ---------- */
+  var THREE_URL = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js", threeLoading = null;
+  function loadThree() {
+    if (window.THREE) return Promise.resolve(window.THREE);
+    if (threeLoading) return threeLoading;
+    threeLoading = new Promise(function (ok, bad) {
+      var sc = document.createElement("script"); sc.src = THREE_URL; sc.async = true;
+      sc.onload = function () { window.THREE ? ok(window.THREE) : bad(new Error("3D library missing")); };
+      sc.onerror = function () { threeLoading = null; bad(new Error("3D library did not load")); };
+      document.head.appendChild(sc);
+    });
+    return threeLoading;
+  }
+  var v3d = null;   // the open viewer: { renderer, frame, stop }
+  function open3D() {
+    var d = document.getElementById("dlg3d");
+    if (!d) { d = document.createElement("dialog"); d.id = "dlg3d"; d.className = "cdlg v3d"; document.body.appendChild(d); }
+    var ex = state.v3dEx !== false;
+    d.innerHTML = '<div class="v3d-head"><h3>3D view</h3><button type="button" class="btn small" id="v3d-close">Close</button></div>' +
+      '<div class="v3d-stage" id="v3d-stage"><p class="v3d-msg" id="v3d-msg">Loading 3D view\u2026</p></div>' +
+      '<div class="v3d-foot"><p class="hint">Drag to turn it. Pinch or scroll to zoom.</p>' +
+      '<label class="check v3d-ex"><input type="checkbox" id="v3d-ex"' + (ex ? " checked" : "") + '> <span>Exaggerate slope (4\u00d7 taller) so it\u2019s easy to see</span></label>' +
+      '<p class="v3d-key"><span class="sw sw-flat"></span>Flat spot <span class="sw sw-slope"></span>Slope to drain' + (t2().ramp ? ' <span class="sw sw-ramp"></span>Ramp' : "") + ' <span class="sw sw-foam"></span>Foam edge</p></div>';
+    var close = function () { if (v3d) { v3d.stop(); v3d = null; } if (d.open) d.close(); };
+    document.getElementById("v3d-close").addEventListener("click", close);
+    d.addEventListener("close", function () { if (v3d) { v3d.stop(); v3d = null; } }, { once: true });
+    document.getElementById("v3d-ex").addEventListener("change", function (e) { state.v3dEx = e.target.checked; save(); if (v3d) v3d.rebuild(); });
+    d.showModal();
+    loadThree().then(function (T3) { if (d.open) v3d = build3D(T3, document.getElementById("v3d-stage")); })
+      .catch(function () { var m = document.getElementById("v3d-msg"); if (m) m.textContent = "The 3D view couldn\u2019t load. Check your connection and try again."; });
+  }
+  function build3D(T3, stage) {
+    var msg = document.getElementById("v3d-msg"); if (msg) msg.remove();
+    var cs = getComputedStyle(document.documentElement), css = function (n, fb) { return (cs.getPropertyValue(n) || "").trim() || fb; };
+    var renderer = new T3.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    stage.appendChild(renderer.domElement);
+    var scene = new T3.Scene(), camera = new T3.PerspectiveCamera(35, 1, 0.5, 5000);
+    scene.add(new T3.HemisphereLight(0xffffff, 0x6f777c, 0.5));
+    var sun = new T3.DirectionalLight(0xffffff, 0.62); sun.position.set(-70, 60, 90); scene.add(sun);
+    var group = new T3.Group(); scene.add(group);
+    var P = poly(), bx = P.map(function (p) { return p[0]; }), by = P.map(function (p) { return p[1]; });
+    var cx = (Math.min.apply(null, bx) + Math.max.apply(null, bx)) / 2, cy = (Math.min.apply(null, by) + Math.max.apply(null, by)) / 2;
+    var span = Math.max(Math.max.apply(null, bx) - Math.min.apply(null, bx), Math.max.apply(null, by) - Math.min.apply(null, by));
+    function mesh() {
+      while (group.children.length) { var c = group.children.pop(); if (c.geometry) c.geometry.dispose(); }
+      var t = t2(), ex = state.v3dEx !== false ? 4 : 1, zp = t.zeroPlane, wallH = t.wallHeight, rp = t.ramp, extra = rp ? rp.rise : 0;
+      var Y = function (h) { return zp + (h - zp) * ex; };   // only the slope above the zero plane is stretched
+      var V = function (x, y, h) { return [x - cx, Y(h), y - cy]; };
+      var FL = flatLine(slopeWidths()), R = slopeRegions(FL), E = panEdges();
+      var tris = [];   // slope faces: each side of the flat spot line down to its drain
+      // the slope ends at the drain recess, so the point under the drain sits a little below the zero plane
+      R.forEach(function (rg) { var m = rg.pts.length, hd = drainHalf(), near = Infinity;
+        for (var i0 = 0; i0 < m; i0++) near = Math.min(near, segDist(rg.d.x, rg.d.y, rg.pts[i0], rg.pts[(i0 + 1) % m]));
+        var apex = zp - (wallH - zp) * hd / Math.max(0.5, near - hd);
+        for (var i = 0; i < m; i++) tris.push([[rg.d.x, rg.d.y, apex], [rg.pts[i][0], rg.pts[i][1], wallH], [rg.pts[(i + 1) % m][0], rg.pts[(i + 1) % m][1], wallH]]); });
+      var rampH = function (x, y) {   // height in the ramp band (null outside it)
+        if (!rp) return null;
+        var e = E[rp.j], dist = (x - e.a[0]) * e.n[0] + (y - e.a[1]) * e.n[1];
+        if (dist > rp.R + 1e-6) return null;
+        return dist <= rp.flat ? wallH + extra : wallH + extra * (rp.R - dist) / Math.max(1e-6, rp.R - rp.flat);
+      };
+      var topH = function (x, y) {
+        for (var i = 0; i < tris.length; i++) {
+          var A = tris[i][0], B = tris[i][1], C = tris[i][2], den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
+          if (Math.abs(den) < 1e-12) continue;
+          var l1 = ((B[1] - C[1]) * (x - C[0]) + (C[0] - B[0]) * (y - C[1])) / den, l2 = ((C[1] - A[1]) * (x - C[0]) + (A[0] - C[0]) * (y - C[1])) / den, l3 = 1 - l1 - l2;
+          if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) return l1 * A[2] + l2 * B[2] + l3 * C[2];
+        }
+        var r = rampH(x, y); return r === null ? wallH : r;
+      };
+      var add = function (pos, color, opts) {
+        var g = new T3.BufferGeometry(); g.setAttribute("position", new T3.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+        var mat = new T3.MeshLambertMaterial(Object.assign({ color: color, side: T3.DoubleSide, flatShading: true }, opts || {}));
+        group.add(new T3.Mesh(g, mat));
+      };
+      var push = function (arr, a, b, c) { arr.push.apply(arr, a.concat(b, c)); };
+      // slope faces
+      var sp = []; tris.forEach(function (q) { push(sp, V.apply(null, q[0]), V.apply(null, q[1]), V.apply(null, q[2])); }); add(sp, 0xe4e7e5);
+      // flat spot (and the ramp's top flat): the outline minus the sloped area (and minus the ramp band)
+      var outer = P;
+      if (rp) {   // rectangles only: pull the ramp wall in to where the ramp starts
+        var ej = E[rp.j], w2 = P.map(function () { return 0; }); w2[rp.j] = rp.R - 0.05; outer = inset(P, w2);
+      }
+      var shape = new T3.Shape(outer.map(function (p) { return new T3.Vector2(p[0] - cx, p[1] - cy); }));
+      var hole = inset(FL, 0.02);
+      shape.holes.push(new T3.Path(hole.map(function (p) { return new T3.Vector2(p[0] - cx, p[1] - cy); })));
+      var sg = new T3.ShapeGeometry(shape), pa = sg.attributes.position, fp = [], ix = sg.index ? sg.index.array : null;
+      var vtx = function (i) { return [pa.getX(i), Y(wallH), pa.getY(i)]; };
+      if (ix) for (var q = 0; q < ix.length; q += 3) push(fp, vtx(ix[q]), vtx(ix[q + 1]), vtx(ix[q + 2]));
+      else for (var q2 = 0; q2 < pa.count; q2 += 3) push(fp, vtx(q2), vtx(q2 + 1), vtx(q2 + 2));
+      sg.dispose(); add(fp, 0xbfcac7, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      if (rp) {   // the ramp band: its flat at the wall, then down to the line where the pyramid starts
+        var e = E[rp.j], at = function (s, dist, h) { return V(e.a[0] + e.d[0] * s + e.n[0] * dist, e.a[1] + e.d[1] * s + e.n[1] * dist, h); };
+        var rpz = [];
+        if (rp.flat > 0) { push(rpz, at(0, 0, wallH + extra), at(e.len, 0, wallH + extra), at(e.len, rp.flat, wallH + extra)); push(rpz, at(0, 0, wallH + extra), at(e.len, rp.flat, wallH + extra), at(0, rp.flat, wallH + extra)); }
+        push(rpz, at(0, rp.flat, wallH + extra), at(e.len, rp.flat, wallH + extra), at(e.len, rp.R, wallH)); push(rpz, at(0, rp.flat, wallH + extra), at(e.len, rp.R, wallH), at(0, rp.R, wallH));
+        add(rpz, 0xd3ddd6);
+      }
+      // foam edge: white sides from the bottom up to the top surface, sampled along each wall
+      var side = [], base = 0.35;
+      E.forEach(function (e) {
+        var nS = Math.max(1, Math.ceil(e.len / 1)), prev = null;
+        for (var i = 0; i <= nS; i++) {
+          var s = e.len * i / nS, x = e.a[0] + e.d[0] * s, y = e.a[1] + e.d[1] * s, h = topH(x + e.n[0] * 0.01, y + e.n[1] * 0.01), cur = [V(x, y, h), [x - cx, base, y - cy]];
+          if (prev) { push(side, prev[1], cur[1], cur[0]); push(side, prev[1], cur[0], prev[0]); }
+          prev = cur;
+        }
+      });
+      add(side, 0xffffff, { flatShading: false, emissive: 0x2a2a2a });
+      // grey line under the foam: a thin base layer
+      var bs = new T3.Shape(P.map(function (p) { return new T3.Vector2(p[0] - cx, p[1] - cy); }));
+      var bg = new T3.ExtrudeGeometry(bs, { depth: base, bevelEnabled: false }); bg.rotateX(Math.PI / 2); bg.translate(0, base, 0);
+      group.add(new T3.Mesh(bg, new T3.MeshLambertMaterial({ color: 0x6f787d })));
+      // flat spot line, and the outline at the top
+      var lineAt = function (pts, hf, color) {
+        var arr = []; pts.concat([pts[0]]).forEach(function (p) { arr.push.apply(arr, V(p[0], p[1], hf(p[0], p[1]))); arr[arr.length - 2] += 0.02; });
+        var g = new T3.BufferGeometry(); g.setAttribute("position", new T3.Float32BufferAttribute(arr, 3));
+        group.add(new T3.Line(g, new T3.LineBasicMaterial({ color: color })));
+      };
+      lineAt(FL, function () { return wallH; }, 0x7d878c);
+      lineAt(P, function (x, y) { return topH(x, y); }, 0x9aa3a8);
+      // drains: the recess (dark) with the drain hole in the middle
+      var M = drainModel();
+      drainList().forEach(function (dp) {
+        var mk = function (part, color, lift) {
+          var sz = part.size, g = part.shape === "square" ? new T3.PlaneGeometry(sz, sz) : new T3.CircleGeometry(sz / 2, 40);
+          g.rotateX(-Math.PI / 2); g.translate(dp.x - cx, Y(zp) + lift, dp.y - cy);
+          group.add(new T3.Mesh(g, new T3.MeshBasicMaterial({ color: color, side: T3.DoubleSide })));
+        };
+        mk(M.outer, 0x7c868a, 0.03); mk(M.inner, 0x2c3236, 0.06);
+      });
+      return { top: Y(wallH + extra) };
+    }
+    var info = mesh();
+    // orbit: drag to turn, pinch / wheel to zoom
+    var th = -0.6, ph = 0.95, dist = span * 1.9, fitted = false, ptrs = {}, pinch0 = 0, dist0 = dist;
+    function place() {
+      ph = Math.max(0.12, Math.min(1.5, ph)); dist = Math.max(span * 0.5, Math.min(span * 5, dist));
+      camera.position.set(Math.sin(th) * Math.sin(ph) * dist, info.top / 2 + Math.cos(ph) * dist, Math.cos(th) * Math.sin(ph) * dist);
+      camera.lookAt(0, info.top / 3, 0);
+    }
+    function size() {
+      var w = stage.clientWidth || 300, h = stage.clientHeight || 300;
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+      if (!fitted) { dist = span * (camera.aspect < 1.2 ? 2.1 / camera.aspect : 1.75); fitted = true; }   // narrow phone screens step back so the whole pan fits
+    }
+    var el = renderer.domElement, dirty = true;
+    el.style.touchAction = "none";
+    el.addEventListener("pointerdown", function (e) { el.setPointerCapture(e.pointerId); ptrs[e.pointerId] = [e.clientX, e.clientY]; var k2 = Object.keys(ptrs); if (k2.length === 2) { pinch0 = Math.hypot(ptrs[k2[0]][0] - ptrs[k2[1]][0], ptrs[k2[0]][1] - ptrs[k2[1]][1]); dist0 = dist; } });
+    el.addEventListener("pointermove", function (e) {
+      if (!ptrs[e.pointerId]) return;
+      var k2 = Object.keys(ptrs), last = ptrs[e.pointerId];
+      ptrs[e.pointerId] = [e.clientX, e.clientY];
+      if (k2.length === 1) { th -= (e.clientX - last[0]) * 0.008; ph -= (e.clientY - last[1]) * 0.008; }
+      else if (k2.length === 2 && pinch0 > 0) { var pd = Math.hypot(ptrs[k2[0]][0] - ptrs[k2[1]][0], ptrs[k2[0]][1] - ptrs[k2[1]][1]); dist = dist0 * pinch0 / Math.max(1, pd); }
+      dirty = true;
+    });
+    var up = function (e) { delete ptrs[e.pointerId]; pinch0 = 0; };
+    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", function (e) { e.preventDefault(); dist *= Math.exp(e.deltaY * 0.001); dirty = true; }, { passive: false });
+    var ro = window.ResizeObserver ? new ResizeObserver(function () { size(); dirty = true; }) : null;
+    if (ro) ro.observe(stage);
+    size();
+    var raf = 0, alive = true;
+    (function loop() { if (!alive) return; if (dirty) { place(); renderer.render(scene, camera); dirty = false; } raf = requestAnimationFrame(loop); })();
+    return {
+      rebuild: function () { info = mesh(); dirty = true; },
+      stop: function () { alive = false; cancelAnimationFrame(raf); if (ro) ro.disconnect(); renderer.dispose(); }
+    };
+  }
   // Simple diagrams for the custom drain popup: side view for the height, top view for the grate size
   var CD_ARR = '<defs><marker id="cd-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="var(--accent)"/></marker></defs>';
   function cdHeightSvg() {   // side view like a spec sheet: grate, strainer, threaded barrel, flange, body
@@ -3578,6 +3767,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
   document.getElementById("reset").addEventListener("click", function () { state = fresh(); save(); render(); });
   $form.addEventListener("click", openForm);
   $step.addEventListener("click", function (e) {
+    if (e.target.closest("[data-view3d]")) { open3D(); return; }
     if (!e.target.closest("[data-rotate]")) return;
     state.rot = ((state.rot || 0) + 90) % 360; save();
     if (planMode) drawPlan(planMode, false);
