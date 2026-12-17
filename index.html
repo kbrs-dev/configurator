@@ -458,6 +458,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // near the drain get less steep. The far wall ends higher than the other walls by the ramp's rise.
     ramp: {
       tiltDeg: 1.2,           // Aspire tilt for the ramp: 1.2\u00b0 = 1/4" per foot (in code). 0.9\u00b0 = 3/16", 0.6\u00b0 = 1/8" (both under code)
+      suggestOverRun: 57,     // KBRS: "Add a ramp" is only suggested when the longest run is over 57" (under that the pan already has the smallest rise)
       autoOverRun: 80,        // KBRS: a ramp is added automatically when the longest run is over 80" (the 3" and 3.5" T2 tiers)
                               // and a drain is within the suggested 10" of a wall (where it gets steep near the drain)
       trueSlope: 0.25,        // KBRS: a ramped pan's pyramid uses the true slope, 1/4" per foot of its longest run (not the T2 table)
@@ -742,10 +743,39 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         // no flat spot along a ramp: none on the side walls through it, and none at the far wall unless that side was set by hand
         var SF = state.point.flatSides || [], farFlat = flatPer() && typeof SF[j] === "number" ? SF[j] : 0, run = pick.R - farFlat;
         val = { j: j, R: pick.R, flat: farFlat, run: run, perFt: per, rise: run * per / 12, widths: pick.w2, wall: wallName(j),
-                pRun: pick.L, pRise: pick.pr, target: !!pick.ok, nearWall: nearName };
+                pRun: pick.L, pRise: pick.pr, target: !!pick.ok, nearWall: nearName, fixes: pick === firstAll, longRun: trueRun(ws) };
       }
     }
     rampMemo = { key: key, val: val };
+    return val;
+  }
+  // "Add a ramp" is only offered when it really helps: it brings every side back within code and the run is long
+  function rampSuggest() {
+    var rp = rampPlan();
+    return !!rp && (rampAuto() || (rp.fixes && rp.longRun > RULES.ramp.suggestOverRun + 1e-9));
+  }
+  // How far from the wall nearest the drain the drain must sit for every side to be within code: {wall, dist} or null
+  var moveMemo = { key: null, val: null };
+  function moveNeeded() {
+    if (state.drain !== "point" || twoDrains()) return null;
+    var key = JSON.stringify([state.shape, state.w, state.d, state.neo, state.custom, state.point]);
+    if (moveMemo.key === key) return moveMemo.val;
+    var P = state.point, saved = { centered: P.centered, x: P.x, y: P.y }, p0 = pointPos(), E = panEdges(), jn = -1, un = Infinity, val = null;
+    E.forEach(function (e, i) { var uu = (p0.x - e.a[0]) * e.n[0] + (p0.y - e.a[1]) * e.n[1]; if (uu < un) { un = uu; jn = i; } });
+    if (jn >= 0) {
+      var e = E[jn], lim = RULES.point.maxSlopePerFt + 1e-9, PL = poly();
+      try {
+        P.centered = false;
+        for (var d = Math.ceil(un * 4) / 4 + 0.25; d <= un + 48; d += 0.25) {
+          var x = p0.x + e.n[0] * (d - un), y = p0.y + e.n[1] * (d - un);
+          if (!inPoly(PL, x, y)) break;
+          P.x = x; P.y = y;
+          if (drainTooClose(x, y)) continue;
+          if (r16(slopeFaces(flatWidths()).maxC) <= lim) { val = { wall: wallName(jn), dist: d }; break; }
+        }
+      } finally { P.centered = saved.centered; P.x = saved.x; P.y = saved.y; }
+    }
+    moveMemo = { key: key, val: val };
     return val;
   }
   function steepNoRamp() { var v = state.drain === "point" ? slopeFaces(flatWidths()).maxC : 0; return tooSteep(v) || tileNote(v); }   // a ramp is offered from the "Important" level up
@@ -761,7 +791,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     var rp = rampPlan();
     if (!rp) return null;
     if (state.point.ramp === false) return null;   // the customer removed it (they can add it back)
-    return rampAuto() || (state.point.ramp && steepNoRamp()) ? rp : null;
+    return rampAuto() || (state.point.ramp && steepNoRamp() && rampSuggest()) ? rp : null;
   }
   function slopeWidths() { var r = rampOn(); return r ? r.widths : flatWidths(); }   // the pyramid's edge: the flat spot line, or the ramp line on that side
   function steepInfo() {
@@ -858,7 +888,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // always on top: the code range and this drawing, as a quiet note; any extra note or warning goes in its own box below
     var code = '<div class="steep note" role="note"><p class="layout-slope">Your Layout: about ' + perFtText(si.max) + " at the shortest slope run, " + fmt(r16(t2().farHeight)) + ' deep at the drain.</p><p class="steep-fine">Code compliance: ' + codeRangeText() + '.</p><label class="check show-slopes"><input type="checkbox" id="showslopes"' + (state.showSlopes ? " checked" : "") + "> <span>Show slope on all sides</span></label></div>";
     var rampFine = rp ? '<p class="steep-fine">Ramp included: raises one side approximately ' + fmt(r16(rp.rise)) + " higher (" + fmt(r16(t2().finishedHeight)) + " total height). Flat spots are removed for ramp additions.</p>" : "";
-    var rpl = rp || rampPlan(), autoOff = state.point.ramp === false && rampAuto();
+    var rpl = rp || (rampSuggest() ? rampPlan() : null), autoOff = state.point.ramp === false && rampAuto();
     var rampChk = rpl ? '<label class="check ramp-chk"><input type="checkbox" id="steepramp"' + (rp ? " checked" : "") + "> <span>" + (rp ? "Ramp included" : "Add a ramp") +
       (rampAuto() ? " (recommended)" : "") + ' <span class="sub">raises the far end approximately ' + fmt(r16(rpl.rise)) + "</span></span></label>" : "";
     if (lvl === "note") {
@@ -866,7 +896,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         "<p>Longer sloped runs can cause a steep slope near the drain. A ramp gently raises the far end so the pan " + (r16(si.max) <= RULES.point.maxSlopePerFt + 1e-9 ? "stays within code and " : "") + "drains properly.</p>" + rampFine + rampChk + "</div>";
       return code + (autoOff ? '<div class="steep ok" role="group">' + rampChk + "</div>" : "");
     }
-    var moveTxt = two ? "Move the drains farther from the nearest wall(s)." : "Move the drain farther from the nearest wall(s).";
+    var mv = two ? null : moveNeeded(), dTxt = mv ? (Math.abs(mv.dist - Math.round(mv.dist)) < 1e-6 ? fmt(mv.dist) : fmt(mv.dist) + " (" + (Math.round(mv.dist * 100) / 100) + ")") : "";
+    var moveTxt = two ? "Move the drains farther from the nearest wall(s)." : mv ? "Move the drain at least " + dTxt + " from the " + mv.wall.replace("front / entry", "front / entry wall") + "." : "Move the drain farther from the nearest wall(s).";
     var head = lvl === "warn" ? "<strong>Warning:</strong> Drain area may be steep, not recommended." : "<strong>Important:</strong> Drain area may be steep, smaller tile is recommended.";
     return code + '<div class="steep' + (lvl === "imp" ? " ok" : "") + '" role="group" aria-labelledby="steephead"><p id="steephead">' + head + "</p>" + rampFine +
       '<p class="steep-sugg"><strong>Suggestions:</strong></p><ul class="steep-list"><li>' + moveTxt + "</li>" +
