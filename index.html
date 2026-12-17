@@ -143,10 +143,9 @@ p { margin: 0; }
 .field.mini { margin: 0; min-width: 0; }
 .field.mini label { display: flex; justify-content: center; margin-bottom: 4px; }
 .field.mini .inputrow { gap: 2px; }
-.field.mini .inputrow input { font-size: 12px; letter-spacing: -0.6px; padding: 7px 0; text-align: center; min-width: 0; width: 100%; border-radius: 6px; }
-.field.mini .step-btn { width: 18px; font-size: 14px; padding: 0; border-radius: 6px; }
+.field.mini .inputrow input { font-size: 15px; padding: 8px 4px; text-align: center; min-width: 0; width: 100%; border-radius: 6px; }
 .field.mini .echo { font-size: 11px; text-align: center; margin-top: 2px; min-height: 1.2em; }
-@media (max-width: 520px) { .flatsides.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; } .field.mini .step-btn { width: 30px; font-size: 16px; } .field.mini .inputrow input { font-size: 14px; letter-spacing: 0; } }
+@media (max-width: 520px) { .flatsides.compact { gap: 4px 6px; } .field.mini .inputrow input { font-size: 14px; padding: 8px 2px; } }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .echo { font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); margin-top: 4px; min-height: 1.4em; }
 .echo.err { color: var(--bad); font-family: var(--font-body); }
@@ -1646,12 +1645,10 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     if (!el) return;
     el.querySelectorAll("button").forEach(function (b) { b.addEventListener("click", function () { fn(b.dataset.val); }); });
   }
-  // A small stepper (minus, value, plus) for rows of fields like the flat spot on each side; the label is filled in by the caller
+  // A small box (no + / − buttons) for rows of fields like the flat spot on each side; the label is filled in by the caller
   function miniField(id, label, value) {
     return '<div class="field mini"><label for="in-' + id + '"><span class="vh">' + label + "</span></label>" +
-      '<div class="inputrow"><button type="button" class="step-btn" data-nudge="' + id + '" data-dir="-1" aria-label="' + label + ' minus 1/16 inch">\u2212</button>' +
-      '<input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmt(value, true) + '">' +
-      '<button type="button" class="step-btn" data-nudge="' + id + '" data-dir="1" aria-label="' + label + ' plus 1/16 inch">+</button></div>' +
+      '<div class="inputrow"><input id="in-' + id + '" inputmode="decimal" autocomplete="off" spellcheck="false" value="' + fmt(value, true) + '"></div>' +
       '<div class="echo" id="echo-' + id + '"></div></div>';
   }
   function numField(id, label, sub, value) {
