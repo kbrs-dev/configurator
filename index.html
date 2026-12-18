@@ -3054,7 +3054,9 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     // the model, in inches: x across, y up, z = plan y. Faces: {p: [[x,y,z]…], c, layer, holes?, flat?}
     function mesh() {
       var t = t2(), ex = 4, zp = t.zeroPlane, wallH = t.wallHeight, rp = t.ramp, extra = rp ? rp.rise : 0;
-      var Y = function (h) { return zp + (h - zp) * ex; };   // the slope is drawn 4x taller (only above the zero plane) so it reads on screen
+      // the walls keep their true thickness; the slope is drawn up to 4x deeper from the top so it reads on screen,
+      // as much as fits while the drain stays above the grey layer under the foam (set once the drain depth is known)
+      var Y = function (h) { return wallH + (h - wallH) * ex; };
       var V = function (x, y, h) { return [x - cx, Y(h), y - cy]; };
       var FL = flatLine(slopeWidths()), R = slopeRegions(FL), E = panEdges(), F = [], lines = [];
       var tris = [];
@@ -3065,6 +3067,8 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         var apex = zp - (wallH - zp) * hd / Math.max(0.5, near - hd);
         for (var i = 0; i < m; i++) tris.push([[rg.d.x, rg.d.y, apex], [rg.pts[i][0], rg.pts[i][1], wallH], [rg.pts[(i + 1) % m][0], rg.pts[(i + 1) % m][1], wallH]]);
       });
+      var lowest = Math.min.apply(null, tris.map(function (q) { return q[0][2]; }).concat([zp]));
+      ex = Math.max(1, Math.min(4, (wallH - 0.6) / Math.max(0.01, wallH - lowest)));
       var rampH = function (x, y) {
         if (!rp) return null;
         var e = E[rp.j], dist = (x - e.a[0]) * e.n[0] + (y - e.a[1]) * e.n[1];
@@ -3098,7 +3102,14 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       // drains: the recess with the hole in the middle
       var M = drainModel(), ring = function (part, x0, y0, h) {
         var out = [], r = part.size / 2;
-        if (part.shape === "square") return [[-r, -r], [r, -r], [r, r], [-r, r]].map(function (o) { return V(x0 + o[0], y0 + o[1], h); });
+        if (part.shape === "square") {   // rounded corners, as on the drawing
+          var rc = Math.min(part.corner || 0, r);
+          if (rc <= 0) return [[-r, -r], [r, -r], [r, r], [-r, r]].map(function (o) { return V(x0 + o[0], y0 + o[1], h); });
+          [[r - rc, r - rc, 0], [-(r - rc), r - rc, 1], [-(r - rc), -(r - rc), 2], [r - rc, -(r - rc), 3]].forEach(function (c) {
+            for (var k2 = 0; k2 <= 6; k2++) { var a2 = (c[2] + k2 / 6) * Math.PI / 2; out.push(V(x0 + c[0] + Math.cos(a2) * rc, y0 + c[1] + Math.sin(a2) * rc, h)); }
+          });
+          return out;
+        }
         for (var a = 0; a < 32; a++) out.push(V(x0 + Math.cos(a / 32 * 2 * Math.PI) * r, y0 + Math.sin(a / 32 * 2 * Math.PI) * r, h));
         return out;
       };
