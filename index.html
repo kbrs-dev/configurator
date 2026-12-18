@@ -3129,9 +3129,20 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
       lines.push({ p: FL.map(function (q) { return V(q[0], q[1], wallH); }), c: "#7d878c", w: 1 });
       // the hip lines from each drain out to the corners of the flat spot line, so every slope face shows, even lit ones
       tris.forEach(function (q) {
-        var A = q[0], B = q[1], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, f0 = Math.min(0.9, (drainHalf() + 0.1) / L);   // start at the drain's edge
-        var sx = A[0] + (B[0] - A[0]) * f0, sy = A[1] + (B[1] - A[1]) * f0;
-        lines.push({ p: [V(sx, sy, A[2] + (B[2] - A[2]) * f0), V.apply(null, B)], c: "#9aa3a8", w: 1, open: true });
+        var A = q[0], B = q[1], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L;
+        // start where the line leaves the drain: a square drain (rounded corners) reaches further out toward its corners
+        var DMo = drainModel().outer, hh = DMo.size / 2, start = hh;
+        if (DMo.shape === "square") {
+          var rc = Math.min(DMo.corner || 0, hh), inside = function (d) {
+            var px = Math.abs(ux * d), py = Math.abs(uy * d);
+            if (px > hh || py > hh) return false;
+            var qx = px - (hh - rc), qy = py - (hh - rc);
+            return qx <= 0 || qy <= 0 || qx * qx + qy * qy <= rc * rc;
+          };
+          start = 0; while (start < hh * 1.5 && inside(start)) start += 0.05;
+        }
+        var f0 = Math.min(0.9, (start + 0.1) / L), sx = A[0] + (B[0] - A[0]) * f0, sy = A[1] + (B[1] - A[1]) * f0;
+        lines.push({ p: [V(sx, sy, A[2] + (B[2] - A[2]) * f0), V.apply(null, B)], c: "#bcc3c6", w: 1, open: true });
       });
       var ol = []; E.forEach(function (e) { var nS = Math.max(1, Math.ceil(e.len / 4)); for (var i = 0; i < nS; i++) { var s = e.len * i / nS, x = e.a[0] + e.d[0] * s, y = e.a[1] + e.d[1] * s; ol.push(V(x, y, topH(x + e.n[0] * 0.01, y + e.n[1] * 0.01))); } });
       lines.push({ p: ol, c: "#8f989d", w: 1 });
@@ -3190,7 +3201,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
     function size() {
       dpr = Math.min(2, window.devicePixelRatio || 1); W = stage.clientWidth || 300; H = stage.clientHeight || 300;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      if (!fitted) { dist = span * (W / H < 1.2 ? 1.25 / (W / H) : 1.75); fitted = true; }   // narrow phone screens step back so the whole pan fits
+      if (!fitted) { dist = span * (W / H < 1.2 ? 1.45 / (W / H) : 1.75); fitted = true; }   // narrow phone screens step back so the whole pan fits
     }
     var ptrs = {}, pinch0 = 0, dist0 = dist, dirty = true;
     cv.style.touchAction = "none";
