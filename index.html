@@ -3126,7 +3126,7 @@ details.more > div { display: flex; flex-direction: column; gap: 14px; padding-t
         if (rp.flat > 0) F.push({ p: [at(0, 0, wallH + extra), at(e.len, 0, wallH + extra), at(e.len, rp.flat, wallH + extra), at(0, rp.flat, wallH + extra)], c: COL.flat, layer: 5 });
         F.push({ p: [at(0, rp.flat, wallH + extra), at(e.len, rp.flat, wallH + extra), at(e.len, rp.R, wallH), at(0, rp.R, wallH)], c: COL.ramp, layer: 5 });
       }
-      lines.push({ p: FL.map(function (q) { return V(q[0], q[1], wallH); }), c: "#7d878c", w: 1 });
+      lines.push({ p: FL.map(function (q) { return V(q[0], q[1], wallH); }), c: "#b3bbbf", w: 0.6 });
       // the hip lines from each drain out to the corners of the flat spot line, so every slope face shows, even lit ones
       tris.forEach(function (q) {
         var A = q[0], B = q[1], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L;
